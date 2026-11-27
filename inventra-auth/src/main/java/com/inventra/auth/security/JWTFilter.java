@@ -4,11 +4,12 @@ import com.inventra.auth.util.JWTUtility;
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
+// Commented out @Component to prevent auto-registration in filter chain
+// import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 
-@Component
+// @Component - Disabled for now to allow unrestricted access
 public class JWTFilter implements Filter {
 
     @Autowired

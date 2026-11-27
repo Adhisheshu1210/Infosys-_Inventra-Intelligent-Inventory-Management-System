@@ -28,4 +28,20 @@ public class EmailService {
         msg.setText("Hello,\n\nClick the link below to reset your password:\n\n" + link + "\n\nThis link will expire in 24 hours.\n\nIf you didn't request this, please ignore this email.\n\nRegards,\nInventra Team");
         mailSender.send(msg);
     }
+
+    /**
+     * Send a simple email message
+     * 
+     * @param to Recipient email address
+     * @param subject Email subject
+     * @param body Email body
+     */
+    public void sendSimpleMessage(String to, String subject, String body) {
+        SimpleMailMessage msg = new SimpleMailMessage();
+        msg.setTo(to);
+        msg.setSubject(subject);
+        msg.setText(body);
+        mailSender.send(msg);
+    }
 }
+

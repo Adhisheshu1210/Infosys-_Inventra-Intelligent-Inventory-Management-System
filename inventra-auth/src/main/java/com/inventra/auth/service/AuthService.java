@@ -5,11 +5,14 @@ import com.inventra.auth.repository.UserRepository;
 import com.inventra.auth.util.JWTUtility;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import lombok.extern.slf4j.Slf4j;
 import java.util.UUID;
 
+@Slf4j
 @Service
 public class AuthService {
 
@@ -39,8 +42,22 @@ public class AuthService {
             }
             return "Email available";
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Error checking email", e);
             return "Error checking email";
+        }
+    }
+
+    // ---------------- CHECK DUPLICATE USERNAME ----------------
+    public String checkDuplicateUsername(String username) {
+        try {
+            User existingUser = userRepository.findByUsername(username);
+            if (existingUser != null) {
+                return "Username already exists";
+            }
+            return "Username available";
+        } catch (Exception e) {
+            log.error("Error checking username", e);
+            return "Error checking username";
         }
     }
 
@@ -62,6 +79,12 @@ public class AuthService {
                     userRepository.delete(existingUser);
                     System.out.println("\n⚠️  Deleted previous unverified account for: " + user.getEmail());
                 }
+            }
+
+            // Check duplicate username before save to avoid DB constraint exception
+            User existingUsername = userRepository.findByUsername(user.getUsername());
+            if (existingUsername != null) {
+                return "Username already exists";
             }
 
             // Encode password BEFORE saving
@@ -96,8 +119,11 @@ public class AuthService {
 
             return "OTP sent";
 
+        } catch (DataIntegrityViolationException e) {
+            log.error("DB constraint violation", e);
+            return "Username or email already exists";
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Error sending OTP", e);
             return "Error in OTP";
         }
     }
@@ -141,7 +167,7 @@ public class AuthService {
             return "Invalid OTP. Please register again.";
 
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Error verifying OTP", e);
             return "Error verifying OTP";
         }
     }
@@ -166,7 +192,7 @@ public class AuthService {
             return "Invalid password";
 
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Login authentication error", e);
             return "Login error";
         }
     }
@@ -191,7 +217,7 @@ public class AuthService {
             return "Reset link sent";
 
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Error processing forgot password", e);
             return "Error in forgot password";
         }
     }
@@ -210,7 +236,7 @@ public class AuthService {
             return "Password reset successful";
 
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Error resetting password", e);
             return "Error resetting password";
         }
     }

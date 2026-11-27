@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stock Management Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .section {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h2 {
+            color: #333;
+            border-bottom: 2px solid #11998e;
+            padding-bottom: 10px;
+        }
+        button {
+            background: #11998e;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            margin: 5px;
+        }
+        button:hover {
+            background: #0d7a70;
+        }
+        input, select {
+            padding: 8px;
+            margin: 5px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        .response {
+            background: #f9f9f9;
+            padding: 15px;
+            margin-top: 10px;
+            border-left: 4px solid #11998e;
+            white-space: pre-wrap;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        .success {
+            border-left-color: #00c251;
+            background: #f0fdf9;
+        }
+        .error {
+            border-left-color: #ff3860;
+            background: #fff5f7;
+        }
+    </style>
+</head>
+<body>
+    <h1>🧪 Stock Management API Test</h1>
+    
+    <div class="section">
+        <h2>1. Get All Products</h2>
+        <button onclick="getAllProducts()">Fetch Products</button>
+        <div id="products-response" class="response"></div>
+    </div>
+
+    <div class="section">
+        <h2>2. Add Stock</h2>
+        <input type="number" id="add-product-id" placeholder="Product ID" />
+        <input type="number" id="add-quantity" placeholder="Quantity" />
+        <button onclick="addStock()">Add Stock</button>
+        <div id="add-response" class="response"></div>
+    </div>
+
+    <div class="section">
+        <h2>3. Reduce Stock</h2>
+        <input type="number" id="reduce-product-id" placeholder="Product ID" />
+        <input type="number" id="reduce-quantity" placeholder="Quantity" />
+        <button onclick="reduceStock()">Reduce Stock</button>
+        <div id="reduce-response" class="response"></div>
+    </div>
+
+    <div class="section">
+        <h2>4. Get Low Stock Products</h2>
+        <button onclick="getLowStock()">Fetch Low Stock</button>
+        <div id="low-stock-response" class="response"></div>
+    </div>
+
+    <div class="section">
+        <h2>5. Get Profile with Stats</h2>
+        <button onclick="getProfile()">Fetch Profile</button>
+        <div id="profile-response" class="response"></div>
+    </div>
+
+    <script>
+        function showResponse(elementId, data, isSuccess = true) {
+            const el = document.getElementById(elementId);
+            el.textContent = JSON.stringify(data, null, 2);
+            el.className = isSuccess ? 'response success' : 'response error';
+        }
+
+        async function getAllProducts() {
+            try {
+                const response = await fetch('/api/stock/products');
+                const data = await response.json();
+                showResponse('products-response', data, data.success);
+            } catch (error) {
+                showResponse('products-response', { error: error.message }, false);
+            }
+        }
+
+        async function addStock() {
+            const productId = document.getElementById('add-product-id').value;
+            const quantity = document.getElementById('add-quantity').value;
+            
+            if (!productId || !quantity) {
+                alert('Please enter both Product ID and Quantity');
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/stock/add?productId=${productId}&quantity=${quantity}`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+                showResponse('add-response', data, data.success);
+            } catch (error) {
+                showResponse('add-response', { error: error.message }, false);
+            }
+        }
+
+        async function reduceStock() {
+            const productId = document.getElementById('reduce-product-id').value;
+            const quantity = document.getElementById('reduce-quantity').value;
+            
+            if (!productId || !quantity) {
+                alert('Please enter both Product ID and Quantity');
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/stock/reduce?productId=${productId}&quantity=${quantity}`, {
+                    method: 'POST'
+                });
+                const data = await response.json();
+                showResponse('reduce-response', data, data.success);
+            } catch (error) {
+                showResponse('reduce-response', { error: error.message }, false);
+            }
+        }
+
+        async function getLowStock() {
+            try {
+                const response = await fetch('/api/stock/low-stock');
+                const data = await response.json();
+                showResponse('low-stock-response', data, data.success);
+            } catch (error) {
+                showResponse('low-stock-response', { error: error.message }, false);
+            }
+        }
+
+        async function getProfile() {
+            try {
+                const response = await fetch('/api/profile');
+                const data = await response.json();
+                showResponse('profile-response', data, response.ok);
+            } catch (error) {
+                showResponse('profile-response', { error: error.message }, false);
+            }
+        }
+
+        // Auto-load products on page load
+        window.onload = () => {
+            getAllProducts();
+        };
+    </script>
+</body>
+</html>

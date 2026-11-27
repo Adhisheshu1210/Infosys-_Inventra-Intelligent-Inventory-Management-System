@@ -1,0 +1,1218 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard - Inventra</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+        body {
+            font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+            background-attachment: fixed;
+            min-height: 100vh;
+            padding: 20px;
+            color: #333;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        header {
+            background: white;
+            padding: 20px 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header-title h1 {
+            color: #333;
+            font-size: 28px;
+            margin-bottom: 5px;
+        }
+
+        .header-title p {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            position: relative;
+        }
+
+        .user-avatar {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 18px;
+        }
+
+        .user-avatar:hover {
+            transform: scale(1.1);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .profile-menu {
+            position: absolute;
+            top: 60px;
+            right: 0;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            min-width: 280px;
+            display: none;
+            z-index: 1000;
+            animation: slideDown 0.3s ease-out;
+        }
+
+        .profile-menu.active {
+            display: block;
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .profile-header {
+            padding: 20px;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            background: linear-gradient(135deg, #667eea15, #764ba215);
+        }
+
+        .profile-avatar-large {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 22px;
+        }
+
+        .profile-info h3 {
+            color: #333;
+            font-size: 16px;
+            margin-bottom: 3px;
+        }
+
+        .profile-info p {
+            color: #999;
+            font-size: 13px;
+        }
+
+        .profile-menu-item {
+            padding: 12px 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: #333;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .profile-menu-item:hover {
+            background: #f5f5f5;
+            color: #667eea;
+            padding-left: 25px;
+        }
+
+        .profile-menu-item-icon {
+            font-size: 18px;
+        }
+
+        .profile-menu-divider {
+            height: 1px;
+            background: #eee;
+            margin: 5px 0;
+        }
+
+        .nav-menu {
+            background: white;
+            padding: 15px 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-bottom: 30px;
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+
+        .nav-menu a {
+            text-decoration: none;
+            color: #333;
+            padding: 10px 15px;
+            border-radius: 5px;
+            transition: all 0.3s ease;
+            font-weight: 500;
+        }
+
+        .nav-menu a:hover {
+            background: #667eea;
+            color: white;
+            transform: translateY(-2px);
+        }
+
+        .nav-menu a.active {
+            background: #667eea;
+            color: white;
+        }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 25px;
+            margin-bottom: 30px;
+        }
+
+        @keyframes slideInUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .card {
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+            border-left: 5px solid #667eea;
+            position: relative;
+            overflow: hidden;
+            animation: slideInUp 0.6s ease-out forwards;
+        }
+
+        .card:nth-child(1) { animation-delay: 0.1s; }
+        .card:nth-child(2) { animation-delay: 0.2s; }
+        .card:nth-child(3) { animation-delay: 0.3s; }
+        .card:nth-child(4) { animation-delay: 0.4s; }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+            transition: left 0.5s ease;
+        }
+
+        .card:hover::before {
+            left: 100%;
+        }
+
+        .card:hover {
+            transform: translateY(-8px) translateX(5px);
+            box-shadow: 0 20px 40px rgba(102, 126, 234, 0.2);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .card-title {
+            font-size: 16px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .card-icon {
+            font-size: 28px;
+            color: #667eea;
+        }
+
+        .card-value {
+            font-size: 32px;
+            font-weight: 700;
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+
+        .card-subtitle {
+            font-size: 13px;
+            color: #999;
+            margin-bottom: 15px;
+        }
+
+        .card-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding-top: 15px;
+            border-top: 1px solid #eee;
+        }
+
+        .trend {
+            font-size: 12px;
+            font-weight: 600;
+            padding: 5px 10px;
+            border-radius: 5px;
+        }
+
+        .trend.up {
+            color: #00c251;
+            background: rgba(0, 194, 81, 0.1);
+        }
+
+        .trend.down {
+            color: #ff3860;
+            background: rgba(255, 56, 96, 0.1);
+        }
+
+        .charts-section {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+            gap: 25px;
+            margin-bottom: 30px;
+        }
+
+        .chart-container {
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        .chart-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 20px;
+        }
+
+        .chart-placeholder {
+            height: 300px;
+            position: relative;
+        }
+
+        .recent-activity {
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        }
+
+        .activity-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 20px;
+        }
+
+        .activity-list {
+            list-style: none;
+        }
+
+        .activity-item {
+            padding: 15px;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            transition: all 0.3s ease;
+        }
+
+        .activity-item:hover {
+            background: #f8f9fa;
+            border-left: 4px solid #667eea;
+            padding-left: 11px;
+        }
+
+        .activity-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 18px;
+            flex-shrink: 0;
+        }
+
+        .activity-content {
+            flex: 1;
+        }
+
+        .activity-text {
+            color: #333;
+            font-size: 14px;
+            font-weight: 500;
+            margin-bottom: 5px;
+        }
+
+        .activity-time {
+            color: #999;
+            font-size: 12px;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            font-size: 14px;
+            text-decoration: none;
+            display: inline-block;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn-secondary {
+            background: #e0e0e0;
+            color: #333;
+        }
+
+        .btn-secondary:hover {
+            background: #d0d0d0;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 2000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            animation: fadeIn 0.3s ease;
+        }
+
+        .modal.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .modal-content {
+            background-color: white;
+            margin: 50px auto;
+            padding: 30px;
+            border-radius: 15px;
+            width: 90%;
+            max-width: 500px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+            animation: slideUp 0.3s ease;
+        }
+
+        @keyframes slideUp {
+            from {
+                transform: translateY(50px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #eee;
+        }
+
+        .modal-header h2 {
+            color: #333;
+            font-size: 24px;
+        }
+
+        .close-btn {
+            font-size: 28px;
+            font-weight: bold;
+            color: #999;
+            cursor: pointer;
+            transition: color 0.3s ease;
+            background: none;
+            border: none;
+            padding: 0;
+            width: 30px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .close-btn:hover {
+            color: #333;
+        }
+
+        .profile-detail {
+            margin-bottom: 20px;
+        }
+
+        .profile-detail-label {
+            color: #999;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            margin-bottom: 5px;
+        }
+
+        .profile-detail-value {
+            color: #333;
+            font-size: 16px;
+            font-weight: 500;
+        }
+
+        .profile-avatar-modal {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 36px;
+            margin: 0 auto 20px;
+        }
+
+        footer {
+            text-align: center;
+            padding: 20px;
+            color: white;
+            margin-top: 30px;
+            font-size: 13px;
+        }
+
+        @media (max-width: 768px) {
+            header {
+                flex-direction: column;
+                text-align: center;
+                gap: 15px;
+            }
+
+            .dashboard-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .charts-section {
+                grid-template-columns: 1fr;
+            }
+
+            .nav-menu {
+                justify-content: center;
+            }
+
+            .profile-menu {
+                right: auto;
+                left: 0;
+            }
+        }
+
+        /* Form Styles */
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 500;
+            font-size: 14px;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: all 0.3s ease;
+            font-family: inherit;
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .form-input:disabled,
+        .form-input[readonly] {
+            background: #f5f5f5;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div class="header-title">
+                <h1>📊 Dashboard</h1>
+                <p th:text="${user != null} ? ('Welcome back, ' + ${user.username}) : 'Welcome to Dashboard'"></p>
+            </div>
+            <div class="user-info">
+                <div class="user-avatar" id="profileAvatarSmall" onclick="toggleProfileMenu()">
+                    <span th:if="${user != null && user.email != null && user.email.length() > 0}" th:text="${user.email.substring(0,1).toUpperCase()}"></span>
+                    <span th:unless="${user != null && user.email != null && user.email.length() > 0}">U</span>
+                </div>
+                
+                <!-- Profile Dropdown Menu -->
+                <div class="profile-menu" id="profileMenu">
+                    <div class="profile-header">
+                        <div class="profile-avatar-large" id="profileAvatarLarge">
+                            <span th:if="${user != null && user.email != null && user.email.length() > 0}" th:text="${user.email.substring(0,1).toUpperCase()}"></span>
+                            <span th:unless="${user != null && user.email != null && user.email.length() > 0}">U</span>
+                        </div>
+                        <div class="profile-info">
+                            <h3 id="profileUsername" th:text="${user != null ? user.username : 'User'}">Username</h3>
+                            <p id="profileRole" th:text="${user != null ? user.role : 'Staff'}">Role</p>
+                        </div>
+                    </div>
+                    <div class="profile-menu-item" onclick="openProfileModal()">
+                        <span class="profile-menu-item-icon">👤</span>
+                        <span>View Profile</span>
+                    </div>
+                    <div class="profile-menu-item">
+                        <span class="profile-menu-item-icon">⚙️</span>
+                        <span>Settings</span>
+                    </div>
+                    <div class="profile-menu-item">
+                        <span class="profile-menu-item-icon">🔔</span>
+                        <span>Notifications</span>
+                    </div>
+                    <div class="profile-menu-divider"></div>
+                    <a href="javascript:void(0)" onclick="confirmLogout()" class="profile-menu-item" style="text-decoration: none;">
+                        <span class="profile-menu-item-icon">🚪</span>
+                        <span>Logout</span>
+                    </a>
+                </div>
+            </div>
+        </header>
+
+        <!-- Profile Modal -->
+        <div class="modal" id="profileModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>👤 Profile Details</h2>
+                    <button class="close-btn" onclick="closeProfileModal()">&times;</button>
+                </div>
+                <div class="profile-avatar-modal" id="profileAvatarModal">
+                    <span th:if="${user != null && user.email != null && user.email.length() > 0}" th:text="${user.email.substring(0,1).toUpperCase()}"></span>
+                    <span th:unless="${user != null && user.email != null && user.email.length() > 0}">U</span>
+                </div>
+                
+                <div class="profile-detail">
+                    <div class="profile-detail-label">Username</div>
+                    <div class="profile-detail-value" id="profileUsernameModal" th:text="${user != null ? user.username : 'N/A'}">N/A</div>
+                </div>
+                
+                <div class="profile-detail">
+                    <div class="profile-detail-label">Email</div>
+                    <div class="profile-detail-value" id="profileEmailModal" th:text="${user != null ? user.email : 'N/A'}">N/A</div>
+                </div>
+                
+                <div class="profile-detail">
+                    <div class="profile-detail-label">Role</div>
+                    <div class="profile-detail-value" id="profileRoleModal" th:text="${user != null ? user.role : 'N/A'}">N/A</div>
+                </div>
+                
+                <div class="profile-detail">
+                    <div class="profile-detail-label">Account Status</div>
+                    <div class="profile-detail-value">
+                        <span id="profileStatusModal" style="color: #00c251; font-weight: 600;">✅ Verified</span>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 25px; display: flex; gap: 10px;">
+                    <button class="btn btn-primary" onclick="closeProfileModal();openEditProfileModal()" style="flex: 1;">Edit Profile</button>
+                    <button class="btn btn-secondary" onclick="closeProfileModal()" style="flex: 1;">Close</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Edit Profile Modal -->
+        <div class="modal" id="editProfileModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>✏️ Edit Profile</h2>
+                    <button class="close-btn" onclick="closeEditProfileModal()">&times;</button>
+                </div>
+                
+                <form id="editProfileForm" onsubmit="saveProfile(event)">
+                    <div class="form-group">
+                        <label for="editUsername">Username</label>
+                        <input type="text" id="editUsername" name="username" class="form-input" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="editEmail">Email</label>
+                        <input type="email" id="editEmail" name="email" class="form-input" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="editRole">Role</label>
+                        <input type="text" id="editRole" name="role" class="form-input" readonly style="background: #f5f5f5; cursor: not-allowed;">
+                    </div>
+                    
+                    <hr style="margin: 20px 0; border: 1px solid #eee;">
+                    
+                    <h3 style="font-size: 16px; margin-bottom: 15px; color: #333;">Change Password (Optional)</h3>
+                    
+                    <div class="form-group">
+                        <label for="currentPassword">Current Password</label>
+                        <input type="password" id="currentPassword" name="currentPassword" class="form-input" placeholder="Leave blank to keep current password">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="newPassword">New Password</label>
+                        <input type="password" id="newPassword" name="newPassword" class="form-input" placeholder="Leave blank to keep current password">
+                    </div>
+                    
+                    <div id="editProfileMessage" style="display: none; padding: 10px; border-radius: 5px; margin-bottom: 15px;"></div>
+                    
+                    <div style="display: flex; gap: 10px;">
+                        <button type="submit" class="btn btn-primary" style="flex: 1;">Save Changes</button>
+                        <button type="button" class="btn btn-secondary" onclick="closeEditProfileModal()" style="flex: 1;">Cancel</button>
+                    </div>
+                </form>
+                
+                <hr style="margin: 20px 0; border: 1px solid #eee;">
+                
+                <div style="text-align: center;">
+                    <button type="button" onclick="confirmLogout()" class="btn btn-danger" style="display: inline-block; width: 100%;">
+                        🚪 Logout
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <nav class="nav-menu">
+            <a href="/dashboard" class="active">📊 Dashboard</a>
+            <a href="/products">📦 Products</a>
+            <a href="/suppliers">🏢 Suppliers</a>
+            <a href="/transactions">💳 Transactions</a>
+            <a href="/reports">📈 Reports</a>
+        </nav>
+
+        <div class="dashboard-grid">
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">Total Products</div>
+                    <div class="card-icon">📦</div>
+                </div>
+                <div class="card-value" id="totalProductsValue" th:text="${totalProducts}">0</div>
+                <div class="card-subtitle">Active products in inventory</div>
+                <div class="card-footer">
+                    <span class="trend up">↑ 12% from last month</span>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">Total Suppliers</div>
+                    <div class="card-icon">🏢</div>
+                </div>
+                <div class="card-value" id="totalSuppliersValue" th:text="${totalSuppliers}">0</div>
+                <div class="card-subtitle">Active supplier partners</div>
+                <div class="card-footer">
+                    <span class="trend up">↑ 5% from last month</span>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">Revenue</div>
+                    <div class="card-icon">💰</div>
+                </div>
+                <div class="card-value">$<span id="totalRevenueValue" th:text="${totalRevenue}">0.00</span></div>
+                <div class="card-subtitle">Monthly revenue</div>
+                <div class="card-footer">
+                    <span class="trend up">↑ 8% from last month</span>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <div class="card-title">Transactions</div>
+                    <div class="card-icon">💳</div>
+                </div>
+                <div class="card-value" id="totalTransactionsValue" th:text="${totalTransactions}">0</div>
+                <div class="card-subtitle">Total transactions</div>
+                <div class="card-footer">
+                    <span class="trend up">↑ 15% from last month</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="charts-section">
+            <div class="chart-container">
+                <div class="chart-title">📊 Sales Overview</div>
+                <div class="chart-placeholder">
+                    <canvas id="salesChart"></canvas>
+                </div>
+            </div>
+            <div class="chart-container">
+                <div class="chart-title">🥧 Product Distribution</div>
+                <div class="chart-placeholder">
+                    <canvas id="distributionChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <div class="recent-activity">
+            <div class="activity-title">📝 Recent Activity</div>
+            <ul class="activity-list">
+                <li class="activity-item">
+                    <div class="activity-icon">✅</div>
+                    <div class="activity-content">
+                        <div class="activity-text">Dashboard accessed successfully</div>
+                        <div class="activity-time">Just now</div>
+                    </div>
+                </li>
+                <li class="activity-item">
+                    <div class="activity-icon">📊</div>
+                    <div class="activity-content">
+                        <div class="activity-text" th:text="'Total products in system: ' + ${totalProducts}">Inventory updated</div>
+                        <div class="activity-time">Today</div>
+                    </div>
+                </li>
+                <li class="activity-item">
+                    <div class="activity-icon">💳</div>
+                    <div class="activity-content">
+                        <div class="activity-text" th:text="'Total transactions processed: ' + ${totalTransactions}">Transactions recorded</div>
+                        <div class="activity-time">Today</div>
+                    </div>
+                </li>
+            </ul>
+        </div>
+
+        <footer>
+            <p>&copy; 2026 Inventra. All rights reserved.</p>
+        </footer>
+    </div>
+
+    <script th:inline="javascript">
+        // Profile menu toggle
+        function toggleProfileMenu() {
+            const menu = document.getElementById('profileMenu');
+            menu.classList.toggle('active');
+        }
+
+        // Close profile menu when clicking outside
+        document.addEventListener('click', function(event) {
+            const menu = document.getElementById('profileMenu');
+            const avatar = event.target.closest('.user-avatar');
+            if (!avatar && !menu.contains(event.target)) {
+                menu.classList.remove('active');
+            }
+        });
+
+        // Profile modal functions
+        function openProfileModal() {
+            document.getElementById('profileModal').classList.add('active');
+            document.getElementById('profileMenu').classList.remove('active');
+        }
+
+        function closeProfileModal() {
+            document.getElementById('profileModal').classList.remove('active');
+        }
+
+        // Edit profile modal functions
+        function openEditProfileModal() {
+            // Fetch current profile data
+            getJson('/api/profile')
+                .then(data => {
+                    document.getElementById('editUsername').value = data.username || '';
+                    document.getElementById('editEmail').value = data.email || '';
+                    document.getElementById('editRole').value = data.role || '';
+                    document.getElementById('currentPassword').value = '';
+                    document.getElementById('newPassword').value = '';
+                    document.getElementById('editProfileMessage').style.display = 'none';
+                    document.getElementById('editProfileModal').classList.add('active');
+                })
+                .catch(err => {
+                    alert('Failed to load profile data');
+                });
+        }
+
+        function closeEditProfileModal() {
+            document.getElementById('editProfileModal').classList.remove('active');
+        }
+
+        function confirmLogout() {
+            if (confirm('Are you sure you want to logout?')) {
+                window.location.href = '/logout';
+            }
+        }
+
+        function saveProfile(event) {
+            event.preventDefault();
+            
+            const messageDiv = document.getElementById('editProfileMessage');
+            messageDiv.style.display = 'none';
+            
+            const formData = {
+                username: document.getElementById('editUsername').value,
+                email: document.getElementById('editEmail').value,
+                currentPassword: document.getElementById('currentPassword').value,
+                newPassword: document.getElementById('newPassword').value
+            };
+
+            fetch('/api/profile', {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify(formData)
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    // Show success message in div
+                    messageDiv.style.display = 'block';
+                    messageDiv.style.backgroundColor = '#d4edda';
+                    messageDiv.style.color = '#155724';
+                    messageDiv.style.border = '1px solid #c3e6cb';
+                    messageDiv.textContent = data.message;
+                    
+                    // Show alert if password was changed
+                    if (data.passwordChanged) {
+                        alert('Password successfully changed');
+                    }
+                    
+                    // Update profile display
+                    if (data.profile) {
+                        setText('profileUsername', data.profile.username);
+                        setText('profileUsernameModal', data.profile.username);
+                        setText('profileEmailModal', data.profile.email);
+                        setText('profileRole', data.profile.role);
+                        setText('profileRoleModal', data.profile.role);
+                        
+                        // Update avatars
+                        if (data.profile.email) {
+                            const initial = data.profile.email.substring(0, 1).toUpperCase();
+                            const avatarSmall = document.getElementById('profileAvatarSmall');
+                            const avatarLarge = document.getElementById('profileAvatarLarge');
+                            const avatarModal = document.getElementById('profileAvatarModal');
+                            if (avatarSmall) avatarSmall.innerHTML = `<span>${initial}</span>`;
+                            if (avatarLarge) avatarLarge.innerHTML = `<span>${initial}</span>`;
+                            if (avatarModal) avatarModal.innerHTML = `<span>${initial}</span>`;
+                        }
+                    }
+                    
+                    setTimeout(() => {
+                        closeEditProfileModal();
+                    }, 2000);
+                } else {
+                    messageDiv.style.display = 'block';
+                    messageDiv.style.backgroundColor = '#f8d7da';
+                    messageDiv.style.color = '#721c24';
+                    messageDiv.style.border = '1px solid #f5c6cb';
+                    messageDiv.textContent = data.message || 'Failed to update profile';
+                }
+            })
+            .catch(err => {
+                messageDiv.style.display = 'block';
+                messageDiv.style.backgroundColor = '#f8d7da';
+                messageDiv.style.color = '#721c24';
+                messageDiv.style.border = '1px solid #f5c6cb';
+                messageDiv.textContent = 'Error updating profile';
+            });
+
+            return false;
+        }
+
+        // Close modal when clicking outside
+        window.onclick = function(event) {
+            const profileModal = document.getElementById('profileModal');
+            const editProfileModal = document.getElementById('editProfileModal');
+            if (event.target === profileModal) {
+                profileModal.classList.remove('active');
+            }
+            if (event.target === editProfileModal) {
+                editProfileModal.classList.remove('active');
+            }
+        }
+
+        let salesChart = null;
+        let distributionChart = null;
+
+        document.addEventListener('DOMContentLoaded', function() {
+            // Initialize empty charts
+            const monthLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+            const emptyData = monthLabels.map(() => 0);
+            
+            salesChart = initializeSalesChart(emptyData);
+            distributionChart = initializeDistributionChart([], []);
+            
+            // Then load data from API
+            loadDashboardData();
+        });
+
+        function initializeSalesChart(monthlySalesData) {
+            const ctx = document.getElementById('salesChart').getContext('2d');
+
+            const monthLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+            const chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: monthLabels,
+                    datasets: [{
+                        label: 'Monthly Sales ($)',
+                        data: monthlySalesData.map(val => parseFloat(val) || 0),
+                        borderColor: '#667eea',
+                        backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                        borderWidth: 3,
+                        fill: true,
+                        tension: 0.4,
+                        pointBackgroundColor: '#667eea',
+                        pointBorderColor: '#fff',
+                        pointBorderWidth: 2,
+                        pointRadius: 5,
+                        pointHoverRadius: 7
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: {
+                            display: true,
+                            labels: {
+                                font: { size: 14, weight: 'bold' },
+                                color: '#333',
+                                padding: 15
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: 'rgba(0,0,0,0.05)' },
+                            ticks: { color: '#999' }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: '#999' }
+                        }
+                    }
+                }
+            });
+            return chart;
+        }
+
+        function initializeDistributionChart(categoryLabels, categoryValues) {
+            const ctx = document.getElementById('distributionChart').getContext('2d');
+
+            // Define colors
+            const colors = [
+                '#667eea',
+                '#764ba2',
+                '#f093fb',
+                '#4facfe',
+                '#00f2fe',
+                '#43e97b',
+                '#fa709a',
+                '#fee140'
+            ];
+
+            const chart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: categoryLabels.length > 0 ? categoryLabels : ['No Data'],
+                    datasets: [{
+                        data: categoryValues.length > 0 ? categoryValues : [1],
+                        backgroundColor: colors.slice(0, Math.max(categoryLabels.length, 1)),
+                        borderColor: '#fff',
+                        borderWidth: 3,
+                        hoverBorderWidth: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                font: { size: 13 },
+                                color: '#333',
+                                padding: 15,
+                                generateLabels: function(chart) {
+                                    const labels = chart.data.labels || [];
+                                    const datasets = chart.data.datasets;
+                                    const total = datasets[0].data.reduce((a, b) => a + b, 0);
+                                    
+                                    return labels.map((label, i) => ({
+                                        text: label + ' (' + datasets[0].data[i] + ')',
+                                        fillStyle: datasets[0].backgroundColor[i],
+                                        hidden: false,
+                                        index: i
+                                    }));
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            return chart;
+        }
+
+        function loadDashboardData() {
+            fetchDashboardSummary();
+            fetchSalesOverview();
+            fetchProductDistribution();
+            fetchProfile();
+        }
+
+        function fetchDashboardSummary() {
+            getJson('/api/dashboard/summary')
+                .then(data => {
+                    setText('totalProductsValue', data.totalProducts);
+                    setText('totalSuppliersValue', data.totalSuppliers);
+                    setText('totalTransactionsValue', data.totalTransactions);
+                    if (data.totalRevenue !== undefined) {
+                        setText('totalRevenueValue', data.totalRevenue);
+                    }
+                })
+                .catch(() => {});
+        }
+
+        function fetchSalesOverview() {
+            getJson('/api/dashboard/sales-overview')
+                .then(data => {
+                    if (!salesChart || !data.points || !Array.isArray(data.points)) {
+                        return;
+                    }
+
+                    salesChart.data.labels = data.points.map(point => point.label);
+                    salesChart.data.datasets[0].data = data.points.map(point => parseFloat(point.total) || 0);
+                    salesChart.update();
+                })
+                .catch(() => {});
+        }
+
+        function fetchProductDistribution() {
+            getJson('/api/dashboard/product-distribution')
+                .then(data => {
+                    if (!distributionChart || !data.categories || !Array.isArray(data.categories)) {
+                        return;
+                    }
+
+                    const labels = data.categories.map(item => item.category);
+                    const values = data.categories.map(item => parseInt(item.count) || 0);
+
+                    distributionChart.data.labels = labels.length > 0 ? labels : ['No Data'];
+                    distributionChart.data.datasets[0].data = values.length > 0 ? values : [1];
+                    distributionChart.update();
+                })
+                .catch(() => {});
+        }
+
+        function fetchProfile() {
+            getJson('/api/profile')
+                .then(data => {
+                    const username = data.username || 'User';
+                    const email = data.email || '';
+                    const initial = email && email.length > 0 ? email.charAt(0).toUpperCase() : username.charAt(0).toUpperCase();
+                    const verified = data.verified === true;
+
+                    setText('profileAvatarSmall', initial);
+                    setText('profileAvatarLarge', initial);
+                    setText('profileAvatarModal', initial);
+                    setText('profileUsername', username);
+                    setText('profileUsernameModal', username);
+                    setText('profileEmailModal', email || 'N/A');
+                    setText('profileRole', data.role || 'Staff');
+                    setText('profileRoleModal', data.role || 'Staff');
+
+                    const statusEl = document.getElementById('profileStatusModal');
+                    if (statusEl) {
+                        statusEl.textContent = verified ? '✅ Verified' : '⚠️ Not Verified';
+                        statusEl.style.color = verified ? '#00c251' : '#ff3860';
+                    }
+                })
+                .catch(() => {});
+        }
+
+        function setText(id, value) {
+            const el = document.getElementById(id);
+            if (el) {
+                el.textContent = value != null ? value : '';
+            }
+        }
+
+        function getJson(url) {
+            return fetch(url, { credentials: 'same-origin' })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error('Request failed');
+                    }
+                    return response.json();
+                });
+        }
+    </script>
+</body>
+</html>

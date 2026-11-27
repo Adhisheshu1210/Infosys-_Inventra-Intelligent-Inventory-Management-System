@@ -23,27 +23,13 @@ public class SecurityConfig {
         http
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(
-                                "/",                    // login page
-                                "/signup",              // signup page
-                                "/forgot",              // forgot password page
-                                "/send-otp",            // send OTP endpoint
-                                "/verify-otp",          // verify OTP endpoint
-                                "/verify-otp-page",     // verify OTP page
-                                "/do-login",            // login endpoint
-                                "/forgot-password",     // forgot password endpoint
-                                "/reset-password",      // reset password page
-                                "/reset-password/**",   // reset password endpoint
-                                "/css/**",              // CSS files
-                                "/js/**",               // JS files
-                                "/images/**",           // images
-                                "/static/**"            // other static resources
-                        ).permitAll()
-                        .anyRequest().authenticated()
+                        .anyRequest().permitAll()
                 )
+                .anonymous(anonymous -> anonymous.principal("anonymousUser"))
                 .httpBasic(basic -> basic.disable())
                 .formLogin(form -> form.disable());
 
         return http.build();
     }
 }
+

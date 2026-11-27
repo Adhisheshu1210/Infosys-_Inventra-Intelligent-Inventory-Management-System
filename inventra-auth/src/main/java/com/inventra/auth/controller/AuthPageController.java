@@ -5,6 +5,8 @@ import com.inventra.auth.service.AuthService;
 import com.inventra.auth.repository.UserRepository;
 import com.inventra.auth.service.EmailService;
 
+import jakarta.servlet.http.HttpSession;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -29,6 +31,11 @@ public class AuthPageController {
         return "login";
     }
 
+    @GetMapping("/login")
+    public String login() {
+        return "login";
+    }
+
     // ================= SIGNUP PAGE =================
     @GetMapping("/signup")
     public String signupPage() {
@@ -39,6 +46,108 @@ public class AuthPageController {
     @GetMapping("/forgot")
     public String forgotPage() {
         return "forgot-password";
+    }
+
+    // ================= DASHBOARD PAGE =================
+    @GetMapping("/dashboard")
+    public String dashboardPage(jakarta.servlet.http.HttpSession session) {
+        String username = (String) session.getAttribute("username");
+        if (username == null || userRepository.findByUsername(username) == null) {
+            return "redirect:/";
+        }
+        return redirectByRole((String) session.getAttribute("userRole"));
+    }
+
+    // ================= PRODUCTS PAGE =================
+    @GetMapping("/products")
+    public String productsPage(HttpSession session) {
+        if (session.getAttribute("username") == null) {
+            return "redirect:/";
+        }
+        return redirectProductsByRole((String) session.getAttribute("userRole"));
+    }
+
+    // ================= SUPPLIERS PAGE =================
+    @GetMapping("/suppliers")
+    public String suppliersPage(HttpSession session) {
+        if (session.getAttribute("username") == null) {
+            return "redirect:/";
+        }
+        return redirectSuppliersByRole((String) session.getAttribute("userRole"));
+    }
+
+    // ================= TRANSACTIONS PAGE =================
+    @GetMapping("/transactions")
+    public String transactionsPage(HttpSession session) {
+        if (session.getAttribute("username") == null) {
+            return "redirect:/";
+        }
+        return redirectTransactionsByRole((String) session.getAttribute("userRole"));
+    }
+
+    // ================= REPORTS PAGE =================
+    @GetMapping("/reports")
+    public String reportsPage(HttpSession session) {
+        if (session.getAttribute("username") == null) {
+            return "redirect:/";
+        }
+        return redirectReportsByRole((String) session.getAttribute("userRole"));
+    }
+
+    private String redirectByRole(String role) {
+        if ("ADMIN".equals(role)) {
+            return "redirect:/admin/dashboard";
+        }
+        if ("MANAGER".equals(role)) {
+            return "redirect:/manager/dashboard";
+        }
+        if ("STAFF".equals(role)) {
+            return "redirect:/staff/dashboard";
+        }
+        return "redirect:/";
+    }
+
+    private String redirectProductsByRole(String role) {
+        if ("ADMIN".equals(role)) {
+            return "redirect:/admin/products";
+        }
+        if ("MANAGER".equals(role)) {
+            return "redirect:/manager/products";
+        }
+        if ("STAFF".equals(role)) {
+            return "redirect:/staff/products";
+        }
+        return "redirect:/";
+    }
+
+    private String redirectSuppliersByRole(String role) {
+        if ("ADMIN".equals(role)) {
+            return "redirect:/admin/suppliers";
+        }
+        if ("MANAGER".equals(role)) {
+            return "redirect:/manager/suppliers";
+        }
+        return redirectByRole(role);
+    }
+
+    private String redirectTransactionsByRole(String role) {
+        if ("ADMIN".equals(role)) {
+            return "redirect:/admin/transaction";
+        }
+        if ("MANAGER".equals(role)) {
+            return "redirect:/manager/reports";
+        }
+        return redirectByRole(role);
+    }
+
+    private String redirectReportsByRole(String role) {
+        if ("ADMIN".equals(role)) {
+            return "redirect:/admin/reports";
+        }
+        if ("MANAGER".equals(role)) {
+            return "redirect:/manager/reports";
+        }
+        return redirectByRole(role);
     }
 
     // ================= SEND OTP =================
@@ -82,6 +191,13 @@ public class AuthPageController {
             return "redirect:/verify-otp-page";
         }
 
+        // Check for duplicate username
+        String usernameResult = authService.checkDuplicateUsername(username);
+        if (usernameResult.equals("Username already exists")) {
+            redirectAttributes.addFlashAttribute("error", "Username already taken! Please choose a different username.");
+            return "redirect:/signup";
+        }
+
         // Create user object
         User user = new User();
         user.setUsername(username);
@@ -98,7 +214,7 @@ public class AuthPageController {
             return "redirect:/verify-otp-page";
         }
 
-        redirectAttributes.addFlashAttribute("error", "Failed to send OTP");
+        redirectAttributes.addFlashAttribute("error", otpResult);
         return "redirect:/signup";
     }
 
@@ -136,13 +252,34 @@ public class AuthPageController {
     @PostMapping("/do-login")
     public String doLogin(@RequestParam String email,
                           @RequestParam String password,
-                          RedirectAttributes redirectAttributes) {
+                          RedirectAttributes redirectAttributes,
+                          jakarta.servlet.http.HttpSession session) {
 
         String token = authService.authenticateByEmail(email, password);
 
         if (token.startsWith("ey")) {
-            // Successful login - redirect to home
-            return "home";
+            // Successful login - store user info in session
+            User user = userRepository.findByEmail(email);
+            if (user != null) {
+                session.setAttribute("username", user.getUsername());
+                session.setAttribute("userId", user.getId());
+                session.setAttribute("userEmail", user.getEmail());
+                session.setAttribute("userRole", user.getRole());
+                
+                // Role-based redirect after login
+                String role = user.getRole();
+                if ("ADMIN".equals(role)) {
+                    return "redirect:/admin/dashboard";
+                } else if ("MANAGER".equals(role)) {
+                    return "redirect:/manager/dashboard";
+                } else if ("STAFF".equals(role)) {
+                    return "redirect:/staff/dashboard";
+                } else {
+                    // Default fallback to main dashboard
+                    return "redirect:/dashboard";
+                }
+            }
+            return "redirect:/dashboard";
         }
 
         // Check if user is unverified
@@ -224,5 +361,19 @@ public class AuthPageController {
 
         redirectAttributes.addFlashAttribute("error", "Invalid or expired reset link");
         return "redirect:/reset-password/" + token;
+    }
+
+    // ================= LOGOUT =================
+    @GetMapping("/logout")
+    public String logout(jakarta.servlet.http.HttpSession session, RedirectAttributes redirectAttributes) {
+        session.invalidate();
+        redirectAttributes.addFlashAttribute("message", "You have been logged out successfully");
+        return "redirect:/";
+    }
+
+    // ================= TEST PAGE FOR STOCK API =================
+    @GetMapping("/test-stock")
+    public String testStockPage() {
+        return "test-stock";
     }
 }

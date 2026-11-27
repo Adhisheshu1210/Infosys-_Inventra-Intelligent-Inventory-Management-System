@@ -1,0 +1,2782 @@
+================================================================================
+INVENTRA (inventra-auth) — COMPLETE PROJECT DEEP-DIVE, ARCHITECTURE,
+TECHNOLOGY EXPLANATION & INTERVIEW PREPARATION GUIDE
+================================================================================
+
+Project Root: d:\inventra-auth\
+Runnable Spring Boot Module: d:\inventra-auth\inventra-auth\
+Build Coordinates: com.inventra:inventra-auth:0.0.1-SNAPSHOT (Spring Boot 3.5.10)
+
+--------------------------------------------------------------------------------
+TABLE OF CONTENTS
+--------------------------------------------------------------------------------
+1.  Complete Project Overview & Pitch Scripts
+2.  Project Folder Structure – Complete File-by-File Analysis
+3.  Architecture – Complete System Design & Mermaid Diagrams
+4.  End-to-End Working Flow
+5.  Technology Stack – Every Technology Explained
+6.  Packages, Dependencies & Libraries – Deep Trace (pom.xml)
+7.  Models Used in the Project (AI/ML Applicability Analysis)
+8.  Tools & External Integrations (SMTP, Export Engines, Scheduler)
+9.  AI/LLM/Agent Workflow (Applicability Check)
+10. Prompt Engineering (Applicability Check)
+11. Database & Data Flow (MySQL + Hibernate ORM)
+12. APIs & Backend Endpoints Reference
+13. Configuration & Environment Variables (Secrets Masked)
+14. Authentication, Security & Error Handling
+15. Architectural & Technology Trade-offs (Why This, Why Not Alternatives)
+16. Functions, Classes & Code-Level Deep Explanation
+17. Performance, Scalability & Optimization
+18. Testing & Debugging
+19. Deployment & DevOps
+20. Code Review: Confirmed Bugs, Limitations & Improvements
+21. 100 Project-Specific Interview Questions & Answers (Categories 1–10)
+22. Advanced Senior / Architect Interview Questions
+23. Project Challenges & Sample STAR Answers
+24. How to Explain the Project in an Interview (Scripts)
+25. Learning Roadmap Based on This Codebase
+26. Technical Vocabulary Glossary
+27. Final Revision Notes & One-Page Interview Cheat Sheet
+
+================================================================================
+1. COMPLETE PROJECT OVERVIEW
+================================================================================
+
+1.1 What Exactly Is This Project?
+---------------------------------
+Inventra (artifactId: inventra-auth) is a full-stack, role-based Inventory
+Management and Stock Alert web application built using Java, Spring Boot
+3.5.10, Spring Data JPA/Hibernate, Thymeleaf, Chart.js, and MySQL.
+
+It unifies:
+1. User Authentication & Role-Based Access (Signup with Gmail OTP email
+   verification, BCrypt password hashing, login with HTTP session + JWT
+   generation, forgot/reset password via UUID email links).
+2. Role-Specific Portals (ADMIN, MANAGER, STAFF).
+3. Product & Supplier Catalog Management (CRUD, SKU uniqueness, category,
+   unit price, minimum stock threshold, expiry date).
+4. Stock Movement & Audit Trail (Stock-In and Stock-Out operations atomically
+   updating product stock and recording immutable transaction history).
+5. Automated Stock & Expiry Alert System (real-time evaluation on stock
+   changes + a scheduled 4-hour background monitor that creates deduplicated
+   alerts and emails verified team members with role-tailored instructions).
+6. Analytics Dashboards & Reporting (KPIs, Chart.js visualizations, rule-based
+   inventory recommendations, and CSV/PDF export).
+
+1.2 What Problem Does It Solve?
+-------------------------------
+Businesses managing physical inventory frequently suffer from:
+- Manual spreadsheet tracking errors and lack of an audit trail (who added or
+  removed stock, when, and why).
+- Delayed detection of low-stock or out-of-stock products, leading to lost sales
+  or halted operations.
+- Lack of role separation (giving warehouse staff full admin delete permissions,
+  or giving admins no unified overview).
+- Unverified user signups or weak password handling.
+
+Inventra solves these by centralizing products, suppliers, stock transactions,
+and automated multi-channel alerts (in-app alert table + SMTP email alerts) in
+a single database-backed application.
+
+1.3 Real-World Use Cases & Users
+--------------------------------
+Real-World Use Case:
+Retail warehouses, e-commerce fulfillment centers, electronics distributors,
+pharmacies/food-beverage stores (the system even tracks `expiryDate` and
+triggers `EXPIRY` alerts), and small-to-medium enterprises tracking multi-
+category SKUs across suppliers.
+
+Users (Three Roles in `User.role`):
+1. ADMIN: Full control—views global metrics, manages users, products,
+   suppliers, transactions, alerts, system settings, manually triggers alert
+   evaluations, and downloads full CSV reports.
+2. MANAGER: Operational oversight—manages products, suppliers, alerts,
+   analytics reports, and profile.
+3. STAFF: Warehouse/floor execution—views products and alerts, performs daily
+   Stock-In (receiving) and Stock-Out (dispatching/issuing) operations.
+
+1.4 Inputs and Outputs
+----------------------
+Inputs:
+- Auth forms: username, `@gmail.com` email, password, role, 6-digit OTP, reset
+  token.
+- Inventory actions: Product details (SKU, name, category, unit price, stock
+  quantity, minStockLevel, expiryDate, supplierId), Supplier details, Stock-In/
+  Stock-Out quantities and notes.
+- Report/Filter queries: Alert filters (alertType, severity, status, productId,
+  pagination), Transaction filters (date range, productId, type, user, minQty),
+  Report requests (reportType, date range).
+
+Outputs:
+- Server-rendered Thymeleaf HTML dashboards and management pages.
+- JSON REST responses for AJAX frontend updates, pagination, and Chart.js data.
+- MySQL persisted records (`users`, `products`, `suppliers`, `transactions`,
+  `alerts`).
+- Automated emails via Gmail SMTP (OTP codes, password reset links, individual
+  LOW_STOCK / OUT_OF_STOCK / EXPIRY emails, and 4-hour consolidated reports).
+- Downloadable CSV and PDF report files.
+
+1.5 Main Functionalities
+------------------------
+1. Authentication & Account Lifecycle (`AuthPageController`, `AuthService`,
+   `EmailService`, `JWTUtility`).
+2. Role-Based Dashboards (`AdminController`, `ManagerController`,
+   `StaffController`, `DashboardService`).
+3. Product & Supplier CRUD + Search/Pagination (`ProductController`,
+   `ProductService`, `SupplierRestController`, `SupplierService`).
+4. Stock-In / Stock-Out & Transaction Ledger (`StockController`,
+   `TransactionService`, `TransactionController`, `TransactionRestController`).
+5. Real-Time & Scheduled Alert Engine (`AlertService`, `AlertValidationService`,
+   `StockAlertScheduler`, `NotificationService`, `AlertController`).
+6. Analytics, Recommendations & Exports (`AnalyticsService`, `ChartService`,
+   `ReportService`, `RecommendationService`, `ExportService`,
+   `ReportController`, `ReportRestController`).
+7. Startup Data Seeding (`DataInitializerService`) & Test Harness
+   (`TestStockAlertController`, `/test-stock`).
+
+1.6 Limitations of the Current Project (Verified from Code)
+-----------------------------------------------------------
+- `SecurityConfig` permits all requests (`anyRequest().permitAll()`) and
+  `JWTFilter` has `@Component` commented out; security on `/admin`, `/manager`,
+  `/staff` relies on manual `HttpSession` checks, leaving `/api/products`,
+  `/api/suppliers`, `/api/transactions`, `/api/alerts` largely open.
+- `DataInitializerService` resets/normalizes every product's stock to >= 200
+  and `minStockLevel = 10` on every application restart.
+- No optimistic/pessimistic DB locking on concurrent `stockIn`/`stockOut`.
+- `ReportService.getReportById` and two `ProductRepository` analytics methods
+  (`findLowTransactionProducts`, `findByHighStockOutFrequency`) are stubs.
+- Minimal automated test coverage (only `InventraAuthApplicationTests.contextLoads()`).
+
+1.7 How It Differs from a Traditional Spreadsheet/Manual Approach
+-----------------------------------------------------------------
+- Traditional approach: Static Excel sheets, no concurrency control, no role
+  isolation, manual stock counting, no automatic email escalation, no audit
+  logs of who modified stock.
+- Inventra: Centralized MySQL persistence, transactional stock updates paired
+  with audit rows, automatic alert generation & resolution, scheduled 4-hour
+  scans, and instant CSV/PDF reporting.
+
+1.8 Non-Technical vs. Senior Developer Explanations
+---------------------------------------------------
+- Non-Technical Explanation:
+  "Inventra is a smart warehouse assistant website. Staff log when items enter
+  or leave the warehouse, managers track suppliers and reports, and admins
+  oversee the whole business. Whenever any item runs low or runs out of stock,
+  the system automatically notices and emails the right people so the business
+  never runs dry unexpectedly."
+- Senior Developer Explanation:
+  "Inventra is a Spring Boot 3.5.10 layered monolith backed by MySQL 9.x and
+  Spring Data JPA/Hibernate. It uses Thymeleaf + vanilla JS/Chart.js for UI,
+  HTTP session-based role routing alongside BCrypt + JJWT utilities,
+  `@Transactional` stock movement services that atomically mutate `products`
+  and append `transactions` before calling an event-like `AlertService`
+  pipeline, plus a `@Scheduled` 4-hour `StockAlertScheduler` dispatching
+  role-tailored SMTP alerts and OpenPDF/Commons-CSV exports."
+
+1.9 Timed Pitch Scripts (1-Line to Technical)
+---------------------------------------------
+1. One-Line Explanation:
+   "Inventra is a role-based Spring Boot and MySQL inventory management system
+   with transactional stock tracking, automated low-stock email alerts, and
+   CSV/PDF analytics reporting."
+
+2. 30-Second Explanation:
+   "Inventra is a full-stack inventory management platform built with Java,
+   Spring Boot, Thymeleaf, and MySQL. It supports Admin, Manager, and Staff
+   roles with Gmail OTP signup verification. Whenever stock is added or
+   removed, the system atomically updates inventory, records an audit
+   transaction, and evaluates stock and expiry alert rules. A background
+   scheduler also scans inventory every 4 hours and sends role-specific email
+   alerts so teams can restock before items run out."
+
+3. 1-Minute Explanation:
+   "I built Inventra to replace error-prone manual inventory tracking with an
+   automated, role-based web system using Spring Boot 3.5, Spring Data JPA,
+   MySQL, and Thymeleaf with Chart.js. On startup, the system seeds default
+   roles, suppliers, and over 100 categorized products. Users register via a
+   two-step Gmail OTP verification flow and log into dedicated Admin, Manager,
+   or Staff dashboards. Every Stock-In or Stock-Out action runs inside a Spring
+   `@Transactional` boundary—updating product quantities, writing an audit entry
+   to the `transactions` table, and triggering `AlertService` to create or
+   auto-resolve `LOW_STOCK`, `OUT_OF_STOCK`, and `EXPIRY` alerts. In addition,
+   a `@Scheduled` job runs every 4 hours to email verified team members a
+   consolidated stock report, and admins/managers can export reports to CSV or
+   PDF."
+
+4. 3-Minute Explanation:
+   (Combine the 1-minute overview with architecture layers: Controller ->
+   Service/Validation/Filtering -> Repository -> MySQL; explain the dual
+   alert trigger mechanism—real-time on stock mutations plus 4-hour scheduled
+   checks with `ACTIVE` deduplication; mention legacy schema compatibility in
+   `Product` and `Transaction`; and candidly discuss security improvements like
+   activating `JWTFilter` and adding JPA locking for concurrency.)
+
+5. Technical Interview Explanation:
+   "Inventra (`com.inventra:inventra-auth`) is a layered Spring Boot 3.5.10
+   monolith targeting Java 17+ and MySQL. The persistence layer comprises five
+   JPA entities—`User`, `Product`, `Supplier`, `Transaction`, and `Alert`—with
+   Hibernate ORM and HikariCP. Business logic is isolated in Spring `@Service`
+   beans split into core services (`ProductService`, `TransactionService`,
+   `AlertService`, `AuthService`), dedicated validation/filtering helpers, and
+   infrastructure services (`EmailService`, `NotificationService`,
+   `ExportService`, `StockAlertScheduler`). Authentication uses BCrypt hashing
+   and email OTP verification with `HttpSession` state for MVC routes and JJWT
+   0.12.3 token generation. Stock mutations execute transactionally, updating
+   stock, logging `STOCK_IN`/`STOCK_OUT` records, and evaluating alert state
+   transitions (`ACTIVE` <-> `RESOLVED`) while avoiding duplicate active alerts."
+
+================================================================================
+2. PROJECT FOLDER STRUCTURE – EXPLAIN EVERY FILE
+================================================================================
+
+Root Directory: `d:\inventra-auth\`
+----------------------------------
+- `inventra-auth/` : Mandatory. The actual Maven/Spring Boot application module.
+- `START.bat` / `start.sh` : Optional convenience scripts (Windows/Linux) that
+  verify MySQL (`root` / `Root@123`, DB `inventra`) and run `mvnw spring-boot:run`.
+- `CLEAN_RESTART.bat` / `clean_restart.sh` : Optional scripts that kill running
+  `java.exe` instances, run `mvnw clean`, ensure DB `inventra` exists, compile,
+  and launch `spring-boot:run`.
+- `README.md`, `CHANGES_SUMMARY.md`, `QUICK_START.md`, `IMPLEMENTATION_GUIDE.md`,
+  `FIX_SUMMARY.md`, `FIX_ERRORS_TODO.md`, `STAFF_BACKEND_COMPLETE.md`,
+  `STOCK_ALERT_*.md`, `TODO.md` : Optional project documentation and notes.
+- `final demo of inventra.mp4` : Optional demo video recording.
+- `hs_err_pid*.log`, `replay_pid*.log` : JVM crash log artifacts (not part of app).
+- `target/` (at root) : Stale root target directory from before module was
+  nested under `inventra-auth/`.
+
+Application Module: `d:\inventra-auth\inventra-auth\`
+-----------------------------------------------------
+- `pom.xml` : Mandatory. Maven POM defining parent (`spring-boot-starter-parent`
+  3.5.10), Java 17, dependencies, Lombok annotation processor, and Spring Boot
+  repackaging plugin. Removing it breaks Maven builds.
+- `mvnw`, `mvnw.cmd`, `.mvn/` : Maven Wrapper so the project builds without a
+  global Maven installation. Optional if Maven is installed globally, but
+  recommended.
+- `migration-transaction.sql` : Optional SQL migration script adding stock-
+  tracking columns (`product_id`, `quantity`, `transaction_type`, etc.) and
+  backfilling legacy `transactions` rows.
+- `stock-alert-utilities.sql` : Optional SQL queries for inspecting stock levels,
+  active alerts, and maintenance.
+- `clear-database.sql` : Optional SQL reset script (note: references `user`
+  table instead of `users`).
+- `API_DOCUMENTATION.md`, `BACKEND_IMPLEMENTATION_COMPLETE.md`,
+  `COMPLETE_AUTHENTICATION_GUIDE.md`, `PROFILE_INTEGRATION_COMPLETE.md`,
+  `SUPPLIERS_BACKEND_COMPLETE.md`, `TRANSACTIONS_REPORTS_COMPLETE.md`,
+  `QUICK_START.md`, `TODO_ALERT_SYSTEM.md`, `HELP.md` : Optional docs.
+- `FRONTEND_INTEGRATION.js` : Optional reference JS snippet for frontend API calls.
+- `app.log`, `app.error.log`, `staff.cookies` : Runtime log/test cookie files.
+
+Source Root: `inventra-auth/src/main/java/com/inventra/auth/`
+-------------------------------------------------------------
+1. Entry Point:
+   - `InventraAuthApplication.java` : Mandatory. Contains `main()` and
+     `@SpringBootApplication` + `@EnableScheduling`. Removing it prevents startup.
+
+2. `controller/` (HTTP Presentation Layer):
+   - `AuthPageController.java` : Mandatory for auth UI. Handles `/`, `/login`,
+     `/signup`, `/forgot`, `/send-otp`, `/verify-otp-page`, `/verify-otp`,
+     `/do-login`, `/forgot-password`, `/reset-password/{token}`, `/logout`,
+     `/test-stock`, and role-redirect helpers (`/dashboard`, `/products`,
+     `/suppliers`, `/transactions`, `/reports`). Calls `AuthService`,
+     `UserRepository`, `EmailService`.
+   - `HomeController.java` : Exposes `GET /health` returning `"Backend is running!"`.
+     Optional, useful for health checks.
+   - `AdminController.java` : Mandatory for Admin portal. Maps `/admin/*` views
+     (`dashboard`, `products`, `suppliers`, `alerts`, `reports`, `transaction`,
+     `settings`, `users`) and `/admin/api/*` endpoints (metrics, profile,
+     transactions, CSV report download, alert resolution/evaluation). Checks
+     `session.getAttribute("userRole") == "ADMIN"`.
+   - `ManagerController.java` : Mandatory for Manager portal. Maps `/manager/*`
+     views and `/manager/api/*` CRUD/report/alert/profile endpoints. Allows
+     `MANAGER` or `ADMIN`.
+   - `StaffController.java` : Mandatory for Staff portal. Maps `/staff/*` views
+     (`dashboard`, `alerts`, `stock`, `products`, `profile`) and stock update
+     endpoints (`PUT /staff/product/{id}/stock`, `POST .../update-quantity`,
+     `PUT .../add-stock/{quantity}`, `PUT .../reduce-stock/{quantity}`). Allows
+     `STAFF`, `MANAGER`, or `ADMIN`.
+   - `ProductController.java` : REST controller (`/api/products`) for product
+     CRUD, `/stock-in`, `/stock-out`, search, category filter, stats, low-stock,
+     and `/init-sample`.
+   - `StockController.java` : REST controller (`/api/stock`) for quick stock
+     operations (`/products`, `/add`, `/reduce`, `/product/{id}`, `/low-stock`).
+     Calls `ProductService`.
+   - `AlertController.java` : REST controller (`/api/alerts`) for filtered
+     alerts, stats, high-severity alerts, resolving alerts, and manual
+     evaluation. Calls `AlertService`.
+   - `SupplierRestController.java` : REST controller (`/api/suppliers`) for
+     supplier CRUD, search, city filter, stats, `/init-sample`. Calls `SupplierService`.
+   - `TransactionRestController.java` : REST controller (`/api/transactions`)
+     for transaction CRUD, customer search, status/type/payment-method filters,
+     stats, `/init-sample`. Calls `TransactionService`.
+   - `TransactionController.java` : REST controller (`/api/transaction-history`)
+     for dynamic `Specification`-based filtering, stock-in/out counts, recent
+     transactions. Calls `TransactionFilteringService` and `TransactionService`.
+   - `ReportController.java` : REST controller (`/api/reports`) with
+     `POST /generate` and `GET /export/{reportId}/{format}` (CSV/PDF via `ExportService`).
+   - `ReportRestController.java` : REST controller (`/api/reports`) providing
+     `/dashboard`, `/products-summary`, `/suppliers-summary`,
+     `/transactions-summary`, `/key-performance-indicators`, `/health-check`.
+   - `DashboardRestController.java` : REST controller (`/api/legacy-dashboard`)
+     exposing `/summary`, `/sales-overview`, `/product-distribution`, `/profile`
+     using `DashboardService`.
+   - `ProfileRestController.java` : REST controller (`/api/profile`) to get
+     current user profile + inventory stats and update username/email/password.
+   - `TestStockAlertController.java` : Optional utility controller
+     (`/api/test/stock-alerts`) restricted to ADMIN/MANAGER sessions to trigger
+     `StockAlertScheduler.checkStockLevelsEveryFourHours()` on demand and
+     simulate low-stock/out-of-stock/restore scenarios.
+
+3. `entity/` (JPA Domain Model):
+   - `User.java`, `Product.java`, `Supplier.java`, `Transaction.java`,
+     `Alert.java` : Mandatory. Map Java objects to MySQL tables (`users`,
+     `products`, `suppliers`, `transactions`, `alerts`).
+
+4. `repository/` (Spring Data JPA Interfaces):
+   - `UserRepository.java`, `ProductRepository.java`, `SupplierRepository.java`,
+     `TransactionRepository.java`, `AlertRepository.java` : Mandatory. Provide
+     CRUD, pagination, derived queries, JPQL `@Query`, and `JpaSpecificationExecutor`.
+
+5. `service/` (Business Logic, Validation, Filtering, Integration):
+   - `AuthService.java` : Registration OTP, verification, login JWT, password reset.
+   - `EmailService.java` : Wraps `JavaMailSender` for OTP, reset links, alerts.
+   - `ProductService.java` : Product CRUD, `stockIn`, `stockOut`, search, stats.
+   - `ProductValidationService.java` : SKU uniqueness, price > 0, stock bounds.
+   - `SupplierService.java` : Supplier CRUD, search, counts.
+   - `TransactionService.java` : Transaction CRUD, `logStockTransaction`, counts.
+   - `TransactionValidationService.java` : Validates product, quantity, type, user.
+   - `TransactionFilteringService.java` : Builds JPA `Specification<Transaction>`.
+   - `AlertService.java` : `evaluateStockAlert`, alert creation, resolution, stats.
+   - `AlertValidationService.java` : Evaluates stock thresholds & expiry dates.
+   - `AlertFilteringService.java` : Paginated/sorted alert queries.
+   - `NotificationService.java` : Logs alerts and emails verified users by role.
+   - `StockAlertScheduler.java` : `@Scheduled` 4-hour background scanner & mailer.
+   - `DataInitializerService.java` : `CommandLineRunner` seeding users, suppliers,
+     and 110+ products.
+   - `DashboardService.java` : Aggregates summary KPIs, monthly sales, category counts.
+   - `AnalyticsService.java` : Calculates stock value, low/out counts, movement.
+   - `ChartService.java` : Formats bar, pie, and line chart payloads.
+   - `RecommendationService.java` : Rule-based inventory recommendations.
+   - `ReportService.java`, `ReportValidationService.java`,
+     `ReportFilteringService.java` : Report assembly, validation, filtering.
+   - `ExportService.java` : Generates CSV (`commons-csv`) and PDF (`openpdf`).
+
+6. `dto/` (Data Transfer Objects):
+   - `AlertFilterRequest.java`, `AlertResponse.java`, `AlertStatsDto.java`
+   - `DashboardSummaryDto.java`, `SalesOverviewDto.java`, `SalesPointDto.java`,
+     `ProductDistributionDto.java`, `CategoryCountDto.java`
+   - `ProfileDto.java`, `UpdateProfileDto.java`, `ReportDto.java`
+
+7. `security/` & `util/`:
+   - `SecurityConfig.java` : Mandatory (defines `PasswordEncoder` bean and
+     `SecurityFilterChain`).
+   - `JWTFilter.java` : Currently inactive (`@Component` commented out).
+   - `JWTUtility.java` : Generates, parses, and validates HMAC-SHA JWT tokens.
+
+Resources & Templates: `inventra-auth/src/main/resources/`
+---------------------------------------------------------
+- `application.properties` : Mandatory. DB, JPA, JWT, SMTP, alert, thread pool config.
+- `templates/` : Thymeleaf HTML views:
+  - Auth: `login.html`, `signup.html`, `verify-otp.html`, `forgot-password.html`,
+    `reset-password.html`, `home.html`
+  - Admin: `admin-dashboard.html`, `admin-products.html`, `admin-suppliers.html`,
+    `admin-alerts.html`, `admin-reports.html`, `admin-transaction.html`,
+    `admin-users.html`, `admin-settings.html`
+  - Manager: `manager-dashboard.html`, `manager-products.html`,
+    `manager-suppliers.html`, `manager-alerts.html`, `manager-reports.html`
+  - Staff: `staff-dashboard.html`, `staff-products.html`, `staff-stock.html`,
+    `staff-alerts.html`
+  - Utility: `test-stock.html`
+  - `templates/unused/` : Legacy templates (`dashboard.html`, `products.html`,
+    `reports.html`, `suppliers.html`, `transactions.html`) kept for reference.
+
+Tests: `inventra-auth/src/test/java/com/inventra/auth/`
+-------------------------------------------------------
+- `InventraAuthApplicationTests.java` : Basic `@SpringBootTest` context load test.
+
+================================================================================
+3. ARCHITECTURE – COMPLETE SYSTEM DESIGN
+================================================================================
+
+3.1 Architectures Actually Present in This Project
+--------------------------------------------------
+- Monolithic Architecture: Single deployable Spring Boot JAR running all modules
+  (auth, products, suppliers, transactions, alerts, reporting, UI) in one JVM.
+- Layered (N-Tier) Architecture: Presentation (Controllers) -> Business Logic
+  (Services) -> Data Access (Repositories) -> Persistence (MySQL).
+- MVC (Model-View-Controller): Spring MVC controllers return Thymeleaf view
+  names populated with `Model` attributes for server-rendered HTML, alongside
+  RESTful JSON endpoints (`@RestController` / `@ResponseBody`).
+- Client-Server Architecture: Browser client communicates over HTTP/HTTPS with
+  the embedded Tomcat server.
+
+Architectures NOT present: Microservices, Modular Monolith (with strict module
+boundaries/Spring Modulith), MVVM, Event-Driven (no Kafka/RabbitMQ/Spring
+ApplicationEvent; alerts are invoked synchronously by method calls or polling
+scheduler), Agent/RAG/ML Pipeline architectures.
+
+3.2 System Architecture Diagram (Mermaid)
+-----------------------------------------
+```mermaid
+flowchart TB
+    Browser["Browser Client\n(Thymeleaf HTML + JS + Chart.js)"]
+
+    subgraph SpringBoot["Inventra Spring Boot Monolith (Tomcat :8080)"]
+        Security["SecurityConfig\n(BCrypt + permitAll; JWTFilter disabled)"]
+        MVC["MVC Controllers\nAuthPage, Admin, Manager, Staff"]
+        REST["REST Controllers\nProduct, Stock, Alert, Transaction,\nSupplier, Report, Profile, TestStockAlert"]
+
+        subgraph Services["Service Layer"]
+            AuthSvc["AuthService + JWTUtility"]
+            ProdSvc["ProductService + ProductValidation"]
+            TxnSvc["TransactionService + Filtering/Validation"]
+            AlertSvc["AlertService + AlertValidation/Filtering"]
+            NotifSvc["NotificationService + EmailService"]
+            ReportSvc["ReportService + Analytics + Chart\n+ Recommendation + ExportService"]
+            InitSvc["DataInitializerService\n(CommandLineRunner)"]
+            Sched["StockAlertScheduler\n(@Scheduled 4h)"]
+        end
+
+        Repos["Spring Data JPA Repositories\n(User, Product, Supplier, Transaction, Alert)"]
+    end
+
+    MySQL[("MySQL Database\n(inventra :3306)")]
+    SMTP["Gmail SMTP Server\n(smtp.gmail.com:587)"]
+
+    Browser -->|HTTP Form / Fetch API| Security
+    Security --> MVC
+    Security --> REST
+    MVC --> Services
+    REST --> Services
+    Sched --> AlertSvc
+    Sched --> Repos
+    Sched --> NotifSvc
+    AuthSvc --> EmailService
+    NotifSvc --> SMTP
+    Services --> Repos
+    Repos -->|HikariCP / Hibernate JPA| MySQL
+```
+
+3.3 Why This Architecture Was Chosen & Trade-Offs
+-------------------------------------------------
+- Why Chosen (Inferred from structure & docs):
+  - Single-team / academic / SME scope where rapid development, transactional
+    ACID consistency across `products`, `transactions`, and `alerts`, and
+    single-artifact deployment (`inventra-auth-0.0.1-SNAPSHOT.jar`) outweigh
+    distributed scaling needs.
+- Advantages:
+  - Simple local setup and debugging; strong ACID `@Transactional` guarantees
+    across stock update + transaction log + alert evaluation; zero network
+    serialization overhead between modules; easy deployment.
+- Disadvantages & Trade-offs:
+  - Tight coupling inside one codebase; cannot scale the scheduler or reporting
+    module independently from web traffic; SMTP failures or slow CSV/PDF
+    generation share the same JVM thread pool unless made async; disabling
+    Spring Security enforcement in favor of per-controller session checks creates
+    inconsistent API security.
+- Alternatives & Why Not Chosen:
+  - Microservices (Auth Service, Inventory Service, Alert Service): Overkill
+    operational overhead (service discovery, distributed sagas for stock +
+    transaction consistency) for a 5-table app.
+  - React/Angular SPA + Stateless JWT API: Would separate frontend/backend
+    nicely, but Thymeleaf lets Spring Boot serve UI + backend from one JAR
+    with no separate Node build pipeline.
+
+================================================================================
+4. END-TO-END WORKING FLOW
+================================================================================
+
+4.1 Application Startup Flow
+----------------------------
+1. `InventraAuthApplication.main()` calls `SpringApplication.run(...)`.
+2. Spring Boot initializes the ApplicationContext, HikariCP pool connecting to
+   `jdbc:mysql://localhost:3306/inventra`, and Hibernate (`ddl-auto=update`).
+3. Embedded Tomcat starts on port `8080`.
+4. `DataInitializerService.run()` (`CommandLineRunner`) executes:
+   - Creates `admin`, `manager`, `staff` users if absent.
+   - Seeds 5 default suppliers if `suppliers` table is empty.
+   - Upserts 110 comprehensive SKUs (`SKU-00001`..`SKU-00110`) and normalizes
+     all products to `stockQuantity >= 200` and `minStockLevel = 10`.
+5. `StockAlertScheduler` is scheduled (`initialDelay = 300000` ms = 5 min, then
+   `fixedDelay = 14400000` ms = 4 hours).
+
+4.2 Sequence Diagram — User Login + Stock-Out + Real-Time Alert
+---------------------------------------------------------------
+```mermaid
+sequenceDiagram
+    actor Staff
+    participant UI as Browser (staff-stock.html)
+    participant Auth as AuthPageController / AuthService
+    participant StockAPI as StockController
+    participant ProdSvc as ProductService
+    participant TxnSvc as TransactionService
+    participant AlertSvc as AlertService
+    participant Notif as NotificationService / EmailService
+    participant DB as MySQL
+
+    Staff->>UI: POST /do-login (email, password)
+    UI->>Auth: authenticateByEmail()
+    Auth->>DB: findByEmail(email)
+    Auth-->>UI: Sets HttpSession (username, userRole=STAFF) -> redirect /staff/dashboard
+
+    Staff->>UI: Click "Reduce Stock" (productId=5, qty=195)
+    UI->>StockAPI: POST /api/stock/reduce?productId=5&quantity=195
+    StockAPI->>ProdSvc: stockOut(5, 195, "Quick stock reduction", username)
+    Note over ProdSvc,AlertSvc: Single @Transactional boundary
+    ProdSvc->>DB: findById(5) & validateStockOut(195, currentQty)
+    ProdSvc->>DB: UPDATE products SET stock_quantity = 5
+    ProdSvc->>TxnSvc: logStockTransaction(5, 195, STOCK_OUT, username)
+    TxnSvc->>DB: INSERT INTO transactions (...)
+    ProdSvc->>AlertSvc: evaluateStockAlert(savedProduct)
+    AlertSvc->>AlertSvc: validateProductStock() -> LOW_STOCK (5 <= 10)
+    AlertSvc->>DB: existsByProductIdAndAlertTypeAndStatus(5, LOW_STOCK, ACTIVE)?
+    AlertSvc->>DB: INSERT INTO alerts (LOW_STOCK, MEDIUM, ACTIVE)
+    AlertSvc->>Notif: notifyNewAlert(alert)
+    Notif->>DB: userRepository.findByVerifiedTrue()
+    Notif->>Notif: emailService.sendSimpleMessage(...) via Gmail SMTP
+    StockAPI-->>UI: 200 OK {success: true, newQuantity: 5, product: ...}
+```
+
+4.3 Real Request Trace (Step-by-Step)
+-------------------------------------
+Example: `POST /api/stock/reduce?productId=5&quantity=195`
+1. Embedded Tomcat receives HTTP POST.
+2. `SecurityFilterChain` (`SecurityConfig`) permits the request.
+3. DispatcherServlet routes to `StockController.reduceStock(productId, quantity, session)`.
+4. `StockController` extracts `username` from `HttpSession` (falls back to `"System"` if null) and calls `productService.stockOut(productId, quantity, "Quick stock reduction", username)`.
+5. `ProductService.stockOut` calls:
+   - `validationService.validateStockQuantity(195)` (ensures > 0).
+   - `productRepository.findById(5L)`.
+   - `validationService.validateStockOut(195, currentQuantity)` (ensures `195 <= currentQuantity`, throwing `IllegalArgumentException` -> HTTP 400 if insufficient).
+   - Updates `prod.setStockQuantity(old - 195)` (which also syncs `legacyQuantity`) and calls `productRepository.save(prod)`.
+   - Calls `logTransaction(...)` -> `transactionService.logStockTransaction(...)` -> validates via `TransactionValidationService` -> computes `amount = unitPrice * quantity` -> `transactionRepository.save(transaction)`.
+   - Calls `alertService.evaluateStockAlert(savedProduct)` -> `alertValidationService.validateProductStock(...)` -> creates `Alert` if none `ACTIVE`, or resends email if active alert already exists.
+6. On success, `StockController` returns HTTP `200 OK` JSON with `{success: true, message, product, newQuantity}`.
+7. On validation or DB error, `@Transactional` rolls back DB changes and `StockController` catches `Exception`, returning HTTP `400 Bad Request` JSON `{success: false, error: message}`.
+
+================================================================================
+5. TECHNOLOGY STACK – EVERY TECHNOLOGY EXPLAINED
+================================================================================
+
+| Technology | Purpose | Why Used | Alternative | Why Not Alternative |
+|---|---|---|---|---|
+| Java 17+ | Core backend language | Strong typing, mature ecosystem, LTS stability, Spring Boot 3 baseline | Python (Django/FastAPI), Node.js (Express/NestJS) | Java + Spring provides stronger compile-time safety and out-of-the-box enterprise JPA/scheduling/security |
+| Spring Boot 3.5.10 | Application framework & auto-configuration | Eliminates boilerplate, bundles Tomcat, JPA, Security, Mail, Scheduling | Jakarta EE, Micronaut, Quarkus | Spring Boot has the widest ecosystem, docs, and developer familiarity |
+| Spring Web / MVC | HTTP routing, REST APIs, MVC views | Clean `@Controller` & `@RestController` programming model | JAX-RS (Jersey), Spark Java | Native Spring integration with DI, validation, and Thymeleaf |
+| Thymeleaf | Server-side HTML template engine | Natural HTML syntax, seamless Spring MVC integration, zero Node build | React / Angular / Vue SPA, JSP | Faster monolithic delivery without managing a separate frontend build/CORS deployment; JSP is legacy |
+| Spring Data JPA + Hibernate | ORM & database abstraction | Eliminates raw JDBC boilerplate, provides derived queries, pagination, `Specification` | MyBatis, jOOQ, raw JDBC | Rapid CRUD & schema evolution via entities; raw JDBC requires manual mapping |
+| MySQL 9.x | Relational database | ACID transactions for stock/ledger data, structured FKs, ubiquity | PostgreSQL, MongoDB, H2 | Relational integrity fits inventory; MongoDB lacks relational joins/schemas; H2 is in-memory/dev only |
+| Spring Security (BCrypt) | Password hashing & filter chain | Industry-standard BCrypt password encoding & security filter hooks | Apache Shiro, custom SHA-256 | Custom hashing is unsafe; Spring Security integrates directly with Boot |
+| JJWT 0.12.3 | JWT token generation/parsing | Compact HMAC-SHA signed tokens for stateless auth capability | Auth0 `java-jwt`, Nimbus JOSE | JJWT has a fluent Java builder API and wide Spring Boot adoption |
+| Spring Mail (`JavaMailSender`) | SMTP email delivery | Sends OTPs, password resets, and stock alerts via Gmail SMTP | SendGrid / AWS SES SDK | Zero external SaaS setup for a local/college/SME project using Gmail app password |
+| Chart.js + Font Awesome | Frontend charts & icons | Lightweight CDN-loaded interactive bar/pie/line charts and UI icons | D3.js, Highcharts | Chart.js requires minimal JS code; Highcharts requires commercial licensing |
+| Apache Commons CSV & OpenPDF | CSV and PDF export | In-memory byte-array generation of downloadable reports | OpenCSV, iText 7 / JasperReports | OpenPDF (LGPL/MPL) avoids iText AGPL licensing issues; Commons CSV is tiny and reliable |
+| Lombok | Boilerplate reduction | Generates getters/setters/loggers (`@Data`, `@Slf4j`) at compile time | Manual code, Java Records | Reduces verbosity on JPA entities (`User`) without changing runtime behavior |
+| Maven + Wrapper | Build & dependency management | Reproducible builds (`mvnw.cmd`) and fat-JAR packaging | Gradle | Standard XML POM familiar across enterprise Java teams |
+
+================================================================================
+6. PACKAGES, DEPENDENCIES & LIBRARIES – DEEP EXPLANATION
+================================================================================
+
+All dependencies are declared in `d:\inventra-auth\inventra-auth\pom.xml`.
+Note: All `org.springframework.boot` starters inherit version `3.5.10` from
+`spring-boot-starter-parent`.
+
+1. `spring-boot-starter-web` (Direct, Runtime/Compile)
+   - Provides: Spring MVC, Jackson JSON serialization, Embedded Tomcat 10.1.50,
+     Spring Boot validation/web plumbing.
+   - Used in: Every `@Controller` and `@RestController` (`ProductController`,
+     `AdminController`, `StockController`, etc.).
+   - Without it: No HTTP server or REST/MVC endpoints.
+   - Transitive deps: `spring-webmvc`, `tomcat-embed-core`, `jackson-databind`.
+
+2. `spring-boot-starter-thymeleaf` (Direct, Runtime/Compile)
+   - Provides: Thymeleaf template engine + Spring integration.
+   - Used in: `AuthPageController`, `AdminController`, `ManagerController`,
+     `StaffController` returning template names like `"login"`, `"admin-dashboard"`
+     resolved from `src/main/resources/templates/*.html`.
+   - Alternative: Mustache, Freemarker, or decoupled React SPA.
+
+3. `spring-boot-starter-data-jpa` (Direct, Runtime/Compile)
+   - Provides: Spring Data JPA, Hibernate ORM 6.6.41.Final, HikariCP connection
+     pool, `@Transactional` support.
+   - Used in: All 5 entities (`entity/*`), all 5 repositories (`repository/*`),
+     `TransactionFilteringService` (`JpaSpecificationExecutor`), and services.
+   - Without it: Must write raw JDBC / `JdbcTemplate` SQL and connection pooling.
+
+4. `spring-boot-starter-security` (Direct, Runtime/Compile)
+   - Provides: `SecurityFilterChain`, `PasswordEncoder` (`BCryptPasswordEncoder`).
+   - Used in: `SecurityConfig`, `AuthService`, `AdminController`, `ManagerController`,
+     `ProfileRestController` (password encoding & matching), `JWTUtility` (`UserDetails`).
+   - Note: HTTP enforcement is currently relaxed (`permitAll()`).
+
+5. `spring-boot-starter-mail` (Direct, Runtime/Compile)
+   - Provides: `JavaMailSender`, `SimpleMailMessage`, Jakarta Mail transport.
+   - Used in: `EmailService` (called by `AuthService`, `AuthPageController`,
+     `NotificationService`, `StockAlertScheduler`).
+   - Alternative: SendGrid/Mailgun REST APIs (better for high-volume prod).
+
+6. `com.mysql:mysql-connector-j` (Direct, Runtime scope)
+   - Provides: MySQL JDBC Type-4 driver (`com.mysql.cj.jdbc.Driver`).
+   - Used by: HikariCP/Hibernate at runtime via `spring.datasource.url`.
+   - Alternative: MariaDB Connector/J or PostgreSQL driver (if switching DB).
+
+7. `org.projectlombok:lombok` (`1.18.32`, Direct, `provided` scope + compiler
+   `annotationProcessorPaths`)
+   - Provides: Compile-time code generation (`@Data`, `@Slf4j`).
+   - Used in: `User.java` (`@Data`), `AuthService.java` (`@Slf4j`). Other
+     entities/services write explicit getters/setters and SLF4J loggers.
+   - Note: `provided` scope means it is not packaged into the runtime fat JAR.
+
+8. `io.jsonwebtoken:jjwt-api`, `jjwt-impl` (runtime), `jjwt-jackson` (runtime)
+   (`0.12.3`, Direct)
+   - Provides: JWT creation, HMAC-SHA signing (`Keys.hmacShaKeyFor`), parsing,
+     and expiration verification.
+   - Used in: `JWTUtility` (called by `AuthService.authenticateByEmail` and
+     currently-disabled `JWTFilter`).
+   - Risk: `jwt.secret` must be at least 256 bits (32+ bytes) for HMAC-SHA256;
+     current configured secret is 64 ASCII characters (512 bits).
+
+9. `org.apache.commons:commons-csv` (`1.10.0`, Direct, Runtime/Compile)
+   - Provides: RFC-4180 compliant `CSVFormat` and `CSVPrinter`.
+   - Used in: `ExportService.exportToCsv(ReportDto)`.
+   - Note: `AdminController.downloadFullReport` writes CSV manually via a custom
+     `csv()` helper instead of reusing `ExportService` (minor duplication).
+
+10. `com.github.librepdf:openpdf` (`1.3.30`, Direct, Runtime/Compile)
+    - Provides: `com.lowagie.text.Document`, `Paragraph`, `PdfWriter`.
+    - Used in: `ExportService.exportToPdf(ReportDto)`.
+    - Why better than iText 5/7: Forked from older LGPL iText; avoids AGPL
+      copyleft obligations in proprietary apps.
+
+11. `spring-boot-starter-test` & `spring-security-test` (Direct, `test` scope)
+    - Provides: JUnit 5, Mockito, AssertJ, Spring TestContext, MockMvc.
+    - Used in: `InventraAuthApplicationTests.java`. (`spring-security-test` is
+      currently unused in tests.)
+
+Unused/Redundant Observations:
+- `spring-security-test` is declared in `pom.xml` but no security tests exist.
+- `JWTFilter` exists in source code but is disabled (`@Component` commented out).
+
+================================================================================
+7. MODELS USED IN THE PROJECT (AI / ML APPLICABILITY ANALYSIS)
+================================================================================
+
+Status: NOT APPLICABLE (No AI, ML, LLM, Embedding, or Computer Vision models
+are used in this project).
+
+Verified from `pom.xml`, `application.properties`, and all Java source files:
+- There are zero AI/ML SDKs (no OpenAI, Gemini, LangChain4j, Spring AI,
+  ONNX, TensorFlow, PyTorch, or vector database clients).
+- What might sound "intelligent" in the codebase—`RecommendationService` and
+  `AnalyticsService`—are 100% deterministic, rule-based Java heuristics
+  (e.g., `if (stockOutFreq > 5)` -> add safety stock recommendation;
+  `if (lowStockCount > 10)` -> schedule bulk replenishment).
+- In an interview, be honest: clearly state that Inventra uses deterministic
+  business rules rather than ML models, and optionally discuss how demand
+  forecasting (e.g., time-series moving averages / ARIMA / Prophet) could be
+  added as a future enhancement.
+
+================================================================================
+8. TOOLS & EXTERNAL INTEGRATIONS (SMTP, EXPORT ENGINES, SCHEDULER)
+================================================================================
+
+Because this is not an AI-agent project, there is no LLM "tool calling" or MCP
+server integration. Instead, the application integrates with three key external/
+infrastructure tools:
+
+1. Gmail SMTP Mail Server (`JavaMailSender` via `EmailService`)
+   - What it does: Sends OTP verification emails, password reset links,
+     real-time stock/expiry alerts, and 4-hour consolidated stock reports.
+   - Invoked by: `AuthService`, `AuthPageController`, `NotificationService`,
+     `StockAlertScheduler`.
+   - Error handling: Wrapped in `try/catch` so SMTP failures log to stdout/SLF4J
+     without crashing user registration or the scheduler.
+
+2. OpenPDF (`com.lowagie.text.*`) & Apache Commons CSV (`ExportService`)
+   - What it does: Converts `ReportDto` data into binary PDF or UTF-8 CSV byte
+     streams in memory for HTTP attachment downloads.
+   - Invoked by: `ReportController.exportReport`.
+
+3. Spring Task Scheduler (`@EnableScheduling` + `@Scheduled`)
+   - What it does: Periodically invokes `StockAlertScheduler.checkStockLevelsEveryFourHours()`
+     using a 2-thread scheduling pool (`spring.task.scheduling.pool.size=2`).
+
+Conceptual Interview Clarifications (Tool vs. API vs. Library):
+- Library: Code compiled into your app running in-process (e.g., OpenPDF, JJWT).
+- Internal Function/Service: Spring bean method within the same JVM (e.g.,
+  `AlertService.evaluateStockAlert`).
+- External Service / Protocol: Network call out of process (e.g., MySQL over
+  TCP 3306, Gmail SMTP over TCP 587).
+- API: Contract exposing functionality over HTTP (e.g., `/api/stock/reduce`).
+
+================================================================================
+9. AI/LLM/AGENT WORKFLOW (APPLICABILITY CHECK)
+================================================================================
+
+Status: NOT APPLICABLE. No LLM calls, prompt chaining, agents, tool calling,
+RAG, vector search, embeddings, conversation memory, or guardrails exist in
+this project. All workflows are deterministic Spring Boot MVC/REST requests and
+scheduled JPA jobs.
+
+================================================================================
+10. PROMPT ENGINEERING (APPLICABILITY CHECK)
+================================================================================
+
+Status: NOT APPLICABLE. No system/user/developer prompts or prompt templates
+exist in the codebase. The only formatted text templates are email bodies in
+`EmailService`, `NotificationService`, and `StockAlertScheduler`, and HTML
+templates in `src/main/resources/templates/*.html`.
+
+================================================================================
+11. DATABASE & DATA FLOW (MYSQL + HIBERNATE ORM)
+================================================================================
+
+11.1 Database Choice & Connection Management
+-------------------------------------------
+- Database: MySQL (`jdbc:mysql://localhost:3306/inventra`), running MySQL `9.2`
+  in the local environment with `mysql-connector-j`.
+- Connection Pool: HikariCP (Spring Boot default `HikariDataSource`).
+- Schema Strategy: `spring.jpa.hibernate.ddl-auto=update` with
+  `spring.jpa.show-sql=true`.
+- Why MySQL vs. Alternatives:
+  - Relational ACID guarantees are essential when decrementing
+    `products.stock_quantity` and inserting an audit row in `transactions`.
+  - PostgreSQL would be an equally strong (arguably stricter) relational
+    alternative; MongoDB would require multi-document transactions for stock +
+    ledger atomicity and isn't ideal for fixed tabular inventory schemas.
+
+11.2 Schema & Entity-Relationship Diagram (Mermaid)
+---------------------------------------------------
+```mermaid
+erDiagram
+    USERS {
+        BIGINT id PK
+        VARCHAR username UK
+        VARCHAR email UK
+        VARCHAR password
+        VARCHAR role
+        VARCHAR reset_token
+        VARCHAR otp
+        BOOLEAN verified
+    }
+    SUPPLIERS {
+        BIGINT id PK
+        VARCHAR name
+        VARCHAR email
+        VARCHAR phone
+        TEXT address
+        VARCHAR city
+        VARCHAR country
+        VARCHAR status
+        DATETIME created_at
+        DATETIME updated_at
+    }
+    PRODUCTS {
+        BIGINT id PK
+        VARCHAR sku UK
+        VARCHAR name
+        VARCHAR category
+        BIGINT supplier_id FK
+        DECIMAL unit_price
+        DECIMAL price
+        INT stock_quantity
+        INT quantity
+        INT min_stock_level
+        VARCHAR status
+        TEXT description
+        DATE expiry_date
+        DATETIME created_at
+        DATETIME updated_at
+    }
+    TRANSACTIONS {
+        BIGINT id PK
+        VARCHAR transaction_id UK
+        BIGINT product_id
+        INT quantity
+        VARCHAR transaction_type
+        DATETIME transaction_date
+        VARCHAR performed_by_user
+        DECIMAL amount
+        VARCHAR customer_name
+        VARCHAR payment_method
+        VARCHAR status
+        VARCHAR description
+        DATETIME created_at
+        DATETIME updated_at
+    }
+    ALERTS {
+        BIGINT alert_id PK
+        BIGINT product_id
+        VARCHAR product_name
+        VARCHAR alert_type
+        VARCHAR severity
+        TEXT message
+        DATETIME created_date
+        VARCHAR status
+        DATETIME resolved_date
+        INT current_stock
+        INT minimum_threshold
+    }
+
+    SUPPLIERS ||--o{ PRODUCTS : "supplies (ManyToOne)"
+    PRODUCTS ||--o{ TRANSACTIONS : "logged in (ManyToOne NO_CONSTRAINT)"
+    PRODUCTS ||--o{ ALERTS : "referenced by product_id"
+```
+
+11.3 Queries, Indexes & Migrations
+----------------------------------
+- Derived JPA Queries: `findByUsername`, `findByEmail`, `findByResetToken`,
+  `findByVerifiedTrue`, `findBySku`, `existsBySku`,
+  `existsByProductIdAndAlertTypeAndStatus`, `findByStatus`, etc.
+- Custom JPQL (`@Query`):
+  - `ProductRepository`: `findLowStockProducts`, `findOutOfStockProducts`,
+    `findByStockQuantityLessThanEqual`, `findAllActive`.
+  - `AlertRepository`: `findAlertsWithFilters` (dynamic nullable parameters),
+    `findHighSeverityActiveAlerts`, `findActiveAlertByProductAndType`.
+  - `TransactionRepository`: `findByQuantityGreaterThanEqual`,
+    `findByProductIdAndType`, `countByType`.
+- Dynamic Specifications: `TransactionFilteringService` uses
+  `JpaSpecificationExecutor<Transaction>` to compose optional predicates
+  (`productId`, `transactionType`, `performedByUser`, `minQuantity`, date range).
+- Indexes: Automatic B-tree indexes on Primary Keys (`id`/`alert_id`) and
+  `unique = true` columns (`users.username`, `users.email`, `products.sku`,
+  `transactions.transaction_id`). No explicit secondary indexes are declared
+  via `@Index` on `status`, `alert_type`, `transaction_date`, or `category`.
+- Migrations: No Flyway/Liquibase; relies on Hibernate `ddl-auto=update` plus
+  manual SQL scripts:
+  - `migration-transaction.sql`: Adds missing columns to legacy `transactions`
+    tables and backfills defaults.
+  - `stock-alert-utilities.sql`: Diagnostic & maintenance queries.
+  - `clear-database.sql`: Test cleanup script (note bug: targets `user` instead
+    of `users`).
+
+11.4 Transactions & Data Validation
+-----------------------------------
+- `@Transactional` wraps `ProductService` mutations (`addProduct`,
+  `updateProduct`, `stockIn`, `stockOut`, `deleteProduct`), `TransactionService`
+  (class-level `@Transactional`), `AlertService` (`evaluateStockAlert`,
+  `createAlert`, `resolveAlert`, etc.), and `StockAlertScheduler`.
+- Validation occurs in dedicated service classes (`ProductValidationService`,
+  `TransactionValidationService`, `AlertValidationService`,
+  `ReportValidationService`) and controller parameter checks (`AuthPageController`).
+
+================================================================================
+12. APIS & BACKEND ENDPOINTS REFERENCE
+================================================================================
+
+12.1 Authentication & Page Routes (`AuthPageController` & `HomeController`)
+---------------------------------------------------------------------------
+- `GET /health` -> `"Backend is running!"` (200 OK).
+- `GET /`, `GET /login` -> Renders `login.html`.
+- `GET /signup` -> Renders `signup.html`.
+- `GET /forgot` -> Renders `forgot-password.html`.
+- `GET /verify-otp-page` -> Renders `verify-otp.html`.
+- `GET /reset-password/{token}` -> Renders `reset-password.html` with `token`.
+- `GET /test-stock` -> Renders `test-stock.html`.
+- `GET /dashboard`, `/products`, `/suppliers`, `/transactions`, `/reports` ->
+  Checks `session.getAttribute("username")` and redirects to role-specific URL.
+- `POST /send-otp` -> Params: `username, email, password, confirmPassword, role`.
+  Validates `@gmail.com`, len >= 8, sends OTP email, redirects to `/verify-otp-page`.
+- `POST /verify-otp` -> Params: `email, otp`. Activates user or deletes on bad OTP.
+- `POST /do-login` -> Params: `email, password`. Sets `HttpSession` attributes
+  and redirects to `/admin/dashboard`, `/manager/dashboard`, or `/staff/dashboard`.
+- `POST /forgot-password` -> Param: `email`. Generates UUID `resetToken` & emails link.
+- `POST /reset-password` -> Params: `token, newPassword, confirmPassword`.
+- `GET /logout` -> Invalidates `HttpSession` and redirects to `/`.
+
+12.2 Role-Scoped MVC & API Routes
+---------------------------------
+1. Admin (`AdminController`, `/admin`, requires `userRole == "ADMIN"`):
+   - Views (`GET`): `/dashboard`, `/products`, `/suppliers`, `/alerts`,
+     `/reports`, `/transaction`, `/transactions`, `/settings`, `/users`.
+   - APIs:
+     - `GET /admin/dashboard/data` -> Aggregated metrics, charts, alerts.
+     - `GET/PUT /admin/api/profile` -> View/update admin profile.
+     - `GET/POST /admin/api/transactions` -> List/create transactions.
+     - `GET /admin/api/reports/summary` -> Summary metrics JSON.
+     - `GET /admin/api/reports/download` -> Full CSV attachment (`text/csv`).
+     - `GET /admin/api/users`, `GET /admin/api/products` -> Lists.
+     - `PUT /admin/api/alerts/{id}/resolve`, `POST /admin/api/alerts/evaluate-all`.
+
+2. Manager (`ManagerController`, `/manager`, requires `MANAGER` or `ADMIN`):
+   - Views (`GET`): `/dashboard`, `/alerts`, `/products`, `/suppliers`, `/reports`.
+   - APIs:
+     - `GET /manager/dashboard/data`
+     - `GET/POST /manager/api/products`, `PUT/DELETE /manager/api/products/{id}`
+     - `GET/POST /manager/api/suppliers`, `PUT/DELETE /manager/api/suppliers/{id}`
+     - `GET /manager/api/reports/summary`, `GET /manager/api/reports/download`
+     - `GET /manager/api/alerts`, `PUT /manager/api/alerts/{alertId}/resolve`
+     - `GET/PUT /manager/api/profile`
+
+3. Staff (`StaffController`, `/staff`, requires `STAFF`, `MANAGER`, or `ADMIN`):
+   - Views (`GET`): `/dashboard`, `/alerts`, `/stock`, `/products`, `/profile`.
+   - APIs:
+     - `GET /staff/dashboard/data`, `GET /staff/api/products`, `GET /staff/api/alerts`
+     - `PUT /staff/product/{id}/stock`, `POST /staff/products/{id}/update-quantity`
+     - `PUT /staff/products/{id}/add-stock/{quantity}`
+     - `PUT /staff/products/{id}/reduce-stock/{quantity}`
+
+12.3 Modular REST APIs (`@RestController`, `@CrossOrigin(origins = "*")`)
+------------------------------------------------------------------------
+1. Products (`ProductController`, `/api/products`):
+   - `GET /api/products` (paginated), `GET /api/products/{id}`,
+     `GET /api/products/search/{name}`, `GET /api/products/category/{category}`,
+     `GET /api/products/stats`, `GET /api/products/low-stock`
+   - `POST /api/products` (201 Created), `PUT /api/products/{id}` (200/404),
+     `DELETE /api/products/{id}`, `POST /api/products/init-sample`
+   - `POST /api/products/{id}/stock-in?quantity=..&notes=..&performedBy=..`
+   - `POST /api/products/{id}/stock-out?quantity=..&notes=..&performedBy=..`
+
+   Example Request & Response (`POST /api/products/1/stock-out?quantity=5&performedBy=staff`):
+   ```json
+   {
+     "success": true,
+     "message": "Stock removed successfully",
+     "newQuantity": 245,
+     "product": { "productId": 1, "sku": "SKU-00001", "stockQuantity": 245, ... }
+   }
+   ```
+   Error Response (400 Bad Request when `quantity > availableStock`):
+   ```json
+   {
+     "success": false,
+     "error": "Insufficient stock. Available: 5, Requested: 10"
+   }
+   ```
+
+2. Quick Stock (`StockController`, `/api/stock`):
+   - `GET /api/stock/products`, `GET /api/stock/product/{id}`, `GET /api/stock/low-stock`
+   - `POST /api/stock/add?productId=..&quantity=..` (reads `username` from `HttpSession`)
+   - `POST /api/stock/reduce?productId=..&quantity=..`
+
+3. Alerts (`AlertController`, `/api/alerts`):
+   - `GET /api/alerts?alertType=..&severity=..&status=..&productId=..&page=0&size=10&sortBy=createdDate&sortDirection=DESC`
+   - `GET /api/alerts/{alertId}`, `GET /api/alerts/product/{productId}`,
+     `GET /api/alerts/product/{productId}/active`, `GET /api/alerts/stats`,
+     `GET /api/alerts/high-severity`
+   - `PUT /api/alerts/{alertId}/resolve`, `PUT /api/alerts/product/{productId}/resolve-all`
+   - `POST /api/alerts/evaluate-all`, `POST /api/alerts/evaluate/product/{productId}`
+
+4. Suppliers (`SupplierRestController`, `/api/suppliers`):
+   - `GET/POST /api/suppliers`, `GET/PUT/DELETE /api/suppliers/{id}`,
+     `GET /api/suppliers/search/{name}`, `GET /api/suppliers/city/{city}`,
+     `GET /api/suppliers/stats`, `POST /api/suppliers/init-sample`
+
+5. Transactions (`TransactionRestController` `/api/transactions` & `TransactionController` `/api/transaction-history`):
+   - `GET/POST /api/transactions`, `GET/PUT/DELETE /api/transactions/{id}`,
+     `/search/{customerName}`, `/status/{status}`, `/type/{transactionType}`,
+     `/payment-method/{paymentMethod}`, `/stats`, `/init-sample`
+   - `GET /api/transaction-history` (dynamic `Specification` filters),
+     `/stock-in-count`, `/stock-out-count`, `/recent`
+
+6. Reports & Legacy Dashboard & Profile & Test:
+   - `ReportController` (`/api/reports`): `POST /generate`, `GET /export/{reportId}/{format}` (`csv`/`pdf`).
+   - `ReportRestController` (`/api/reports`): `/dashboard`, `/products-summary`,
+     `/suppliers-summary`, `/transactions-summary`, `/key-performance-indicators`, `/health-check`.
+   - `DashboardRestController` (`/api/legacy-dashboard`): `/summary`,
+     `/sales-overview`, `/product-distribution`, `/profile`.
+   - `ProfileRestController` (`/api/profile`): `GET`, `PUT` (requires session `username`).
+   - `TestStockAlertController` (`/api/test/stock-alerts`, ADMIN/MANAGER session check):
+     `GET /check-now`, `GET /low-stock`, `GET /out-of-stock`, `GET /summary`,
+     `POST /set-low-stock/{productId}`, `POST /set-out-of-stock/{productId}`,
+     `POST /restore-stock/{productId}`.
+
+================================================================================
+13. CONFIGURATION & ENVIRONMENT VARIABLES (SECRETS MASKED)
+================================================================================
+
+All configuration lives in:
+`d:\inventra-auth\inventra-auth\src\main\resources\application.properties`
+
+| Property Name | Purpose | Secret? | Default / Observed | Missing Impact |
+|---|---|---|---|---|
+| `spring.application.name` | App identifier in logs/Actuator | No | `inventra-auth` | Defaults to `application` |
+| `spring.datasource.url` | MySQL JDBC URL | No | `jdbc:mysql://localhost:3306/inventra` | Startup fails (`HikariPool` cannot connect) |
+| `spring.datasource.username` | MySQL DB user | Sensitive | `root` | Auth failure on DB connect |
+| `spring.datasource.password` | MySQL DB password | **SECRET** | `********` (masked) | Auth failure on DB connect |
+| `spring.jpa.hibernate.ddl-auto` | Schema DDL mode | No | `update` | Defaults to `none` / `create-drop` if embedded |
+| `spring.jpa.show-sql` | Log SQL statements to stdout | No | `true` | SQL not printed to console |
+| `jwt.secret` | HMAC-SHA signing key for `JWTUtility` | **SECRET** | `********` (masked; 64 chars) | App context fails (`@Value` injection fails) |
+| `jwt.expiration` | JWT lifetime in ms | No | `86400000` (24 hours) | App context fails (`@Value` injection fails) |
+| `spring.mail.host` | SMTP server host | No | `smtp.gmail.com` | Email sending fails |
+| `spring.mail.port` | SMTP server port | No | `587` | Email sending fails |
+| `spring.mail.username` | Gmail sender account | Sensitive | `********@gmail.com` (masked) | SMTP auth failure |
+| `spring.mail.password` | Gmail App Password | **SECRET** | `********` (masked) | SMTP auth failure |
+| `spring.mail.properties.mail.smtp.auth` | Enable SMTP auth | No | `true` | Gmail rejects unauthenticated send |
+| `spring.mail.properties.mail.smtp.starttls.enable` | Enable STARTTLS encryption | No | `true` | Gmail rejects non-TLS connection |
+| `server.error.include-message` | Include exception message in error JSON | No | `always` | Risk of leaking internals in prod |
+| `server.error.include-binding-errors` | Include validation binding errors | No | `always` | Omitted from error payload |
+| `server.error.include-stacktrace` | Include stacktrace in error responses | No | `always` | **Security risk in prod**; set `never` |
+| `server.error.whitelabel.enabled` | Enable Spring Whitelabel error page | No | `true` | Custom error pages used instead |
+| `alert.notifications.email.enabled` | Toggle non-mandatory alert emails | No | `true` (code default `false`) | Non-stock alerts (e.g., `EXPIRY`) log only |
+| `alert.notifications.email.admin` | Fallback alert recipient email | No | `admin@inventra.com` (code default `admin@example.com`) | No fallback email if 0 verified users |
+| `spring.task.scheduling.pool.size` | Scheduler thread pool size | No | `2` | Defaults to `1` |
+| `spring.task.execution.pool.core-size` | Async task executor core threads | No | `2` | Defaults to `8` |
+
+Safe Secret Management Recommendation:
+Currently there is no `.env` file and secrets are committed directly in
+`application.properties` (and `START.bat`/`CLEAN_RESTART.bat` contain DB
+credentials). In production, replace literal values with `${ENV_VAR}`
+placeholders (e.g., `spring.datasource.password=${DB_PASSWORD}`,
+`jwt.secret=${JWT_SECRET}`, `spring.mail.password=${MAIL_APP_PASSWORD}`) and
+supply them via OS environment variables, Docker secrets, or a vault.
+
+================================================================================
+14. AUTHENTICATION, SECURITY & ERROR HANDLING
+================================================================================
+
+14.1 Implemented Security Mechanisms
+------------------------------------
+- Password Hashing: `BCryptPasswordEncoder` (`SecurityConfig`) hashes passwords
+  during signup, `DataInitializerService` seeding, password reset, and profile
+  updates (`ProfileRestController`, `AdminController`, `ManagerController`).
+- Email Ownership Verification: 6-digit OTP sent via Gmail SMTP; unverified
+  users cannot log in (`UNVERIFIED` check in `AuthService.authenticateByEmail`).
+- Password Reset Tokens: Random `UUID` stored in `users.reset_token` and cleared
+  after one use.
+- Session-Based Role Gates: `AuthPageController`, `AdminController`,
+  `ManagerController`, `StaffController`, `ProfileRestController`, and
+  `TestStockAlertController` inspect `HttpSession` attributes (`username`, `userRole`).
+- SQL Injection Protection: All Spring Data JPA derived queries, `@Query` JPQL
+  bindings (`@Param`), and `Specification` criteria queries use parameterized
+  prepared statements—no string-concatenated SQL.
+- XSS Mitigation (MVC): Thymeleaf `th:text` automatically HTML-escapes dynamic
+  values in server-rendered views (though vanilla JS DOM manipulation using
+  `innerHTML` must be careful).
+
+14.2 Missing / Disabled Security Mechanisms (Be Honest in Interviews!)
+----------------------------------------------------------------------
+- Spring Security HTTP Filter Disabled: `SecurityConfig` sets
+  `.csrf(csrf -> csrf.disable())` and `.authorizeHttpRequests(auth -> auth.anyRequest().permitAll())`,
+  and `JWTFilter` has `@Component` commented out.
+- Open REST Endpoints: `/api/products/**`, `/api/stock/**`, `/api/alerts/**`,
+  `/api/suppliers/**`, `/api/transactions/**`, `/api/reports/**`, and
+  `/api/legacy-dashboard/**` do not enforce `HttpSession` or JWT checks.
+- Permissive CORS: `@CrossOrigin(origins = "*")` is present on almost every
+  REST controller, allowing any origin to make cross-origin requests.
+- OTP & Reset Token Expiry: `EmailService` text claims "valid for 10 minutes"
+  (OTP) and "expire in 24 hours" (reset link), **but there are no expiry
+  timestamp columns in `User.java` or checks in `AuthService.java`**.
+- Weak OTP RNG: Uses `Math.random()` instead of `java.security.SecureRandom`.
+- Stack Trace Exposure: `server.error.include-stacktrace=always` exposes Java
+  stack traces on unhandled HTTP errors.
+- No Rate Limiting: No throttling on `/do-login`, `/send-otp`, `/verify-otp`,
+  or `/forgot-password`.
+
+14.3 Error Handling & Logging
+-----------------------------
+- Controllers use `try/catch` blocks returning `ResponseEntity` with JSON
+  `{ "success": false, "error": "..." }` (`400`/`404`/`401`/`403`/`500`) or
+  `RedirectAttributes.addFlashAttribute("error", ...)` on Thymeleaf forms.
+- There is no global `@ControllerAdvice` / `@RestControllerAdvice` exception
+  handler—error formatting is duplicated across controllers.
+- Logging uses SLF4J (`LoggerFactory` in `AlertService`, `StockAlertScheduler`,
+  `NotificationService`; Lombok `@Slf4j` in `AuthService`) mixed with
+  `System.out.println` in `AuthService`, `AuthPageController`, and `DataInitializerService`.
+
+================================================================================
+15. ARCHITECTURAL & TECHNOLOGY TRADE-OFFS
+================================================================================
+
+| Decision | Selected | Alternative | Why Selected (Code/Docs) | Trade-off |
+|---|---|---|---|---|
+| App Architecture | Spring Boot Monolith | Microservices | Unified ACID transactions across `products`, `transactions`, `alerts`; single JAR (`pom.xml`) | Harder to scale scheduler/reporting independently |
+| UI Rendering | Thymeleaf + Vanilla JS | React / Angular SPA | Server-side templates packaged in `templates/` with zero Node toolchain | Tighter coupling between controllers and views; harder to build mobile clients without cleaning REST auth |
+| Auth State | `HttpSession` + `JWTUtility` | Pure Stateless JWT | `AuthPageController` stores `username`/`userRole` in session for easy Thymeleaf redirects | `JWTFilter` left disabled; REST APIs not guarded by Spring Security context |
+| Database | MySQL (`ddl-auto=update`) | PostgreSQL / Flyway | Ubiquitous relational DB with `START.bat` / SQL utilities | `ddl-auto=update` is unsafe for production migrations compared to Flyway |
+| Scheduling | Spring `@Scheduled` | Quartz / External Cron / Queue | Zero extra infra; `@EnableScheduling` built into Spring Boot | Runs in-process; if scaled to 2+ instances, scheduler runs twice without ShedLock |
+| PDF/CSV Export | OpenPDF + Commons CSV | JasperReports / iText 7 | Lightweight in-memory generation; OpenPDF avoids iText AGPL license | Manual layout code in `ExportService` instead of rich report templates |
+| Email Delivery | Gmail SMTP (`JavaMailSender`) | SendGrid / AWS SES | Immediate setup with Gmail App Password | Rate-limited by Gmail (~500/day), synchronous SMTP blocks calling thread |
+
+================================================================================
+16. FUNCTIONS, CLASSES & CODE-LEVEL EXPLANATION
+================================================================================
+
+1. `ProductService.stockOut(Long productId, Integer quantity, String notes, String performedBy)`
+   - File: `service/ProductService.java` (lines 131–160)
+   - Purpose: Safely decrement stock, record audit ledger, evaluate alerts.
+   - Logic:
+     1. `@Transactional` ensures atomicity.
+     2. `validationService.validateStockQuantity(quantity)` rejects null/<=0.
+     3. Fetches `Product` by ID; throws `IllegalArgumentException` if missing.
+     4. `validationService.validateStockOut(quantity, currentQuantity)` rejects
+        if `quantity > currentQuantity`.
+     5. Updates `prod.setStockQuantity(currentQuantity - quantity)` and saves.
+     6. Calls `logTransaction(...)` -> `transactionService.logStockTransaction(...)`.
+     7. Calls `alertService.evaluateStockAlert(savedProduct)`.
+   - Callers: `ProductController.stockOut`, `StockController.reduceStock`,
+     `StaffController`.
+
+2. `AlertService.evaluateStockAlert(Product product)`
+   - File: `service/AlertService.java` (lines 68–135)
+   - Purpose: State machine keeping `alerts` synchronized with `Product` state.
+   - Logic:
+     1. Calls `alertValidationService.validateProductStock(product)`.
+     2. If low/out of stock: checks `existsByProductIdAndAlertTypeAndStatus(..., ACTIVE)`.
+        If none exists, calls `createAlert(...)` (which saves + calls
+        `notificationService.notifyNewAlert(alert)`). If an active alert already
+        exists, calls `resendActiveStockAlertNotification(...)`.
+     3. If stock is healthy (`stockValidation == null`): calls
+        `resolveAlertsForProduct(id, LOW_STOCK)` and `resolveAlertsForProduct(id, OUT_OF_STOCK)`.
+     4. Independently checks `alertValidationService.validateProductExpiry(product)`
+        for `EXPIRY` alerts (`<= 0 days` -> HIGH, `<= 7 days` -> HIGH,
+        `<= 30 days` -> MEDIUM/LOW) and resolves `EXPIRY` alerts if clear.
+
+3. `StockAlertScheduler.checkStockLevelsEveryFourHours()`
+   - File: `service/StockAlertScheduler.java` (lines 59–115)
+   - Purpose: Periodic safety-net inventory scan every 4 hours (`fixedDelay = 14400000`, `initialDelay = 300000`).
+   - Logic:
+     1. Fetches all products (`productRepository.findAll()`).
+     2. For `stockQuantity == 0`: creates `OUT_OF_STOCK` alert if not already `ACTIVE` and emails all verified users by role (`ADMIN`, `MANAGER`, `STAFF`) with role-specific call-to-action text.
+     3. For `0 < stockQuantity < 10`: creates `LOW_STOCK` alert if not `ACTIVE` and sends role-specific emails.
+     4. If `(outOfStockCount + lowStockCount) > 0`, sends a consolidated summary report email (`sendStockAlertReport`).
+
+4. `AuthService.verifyOtp(String email, String otp)`
+   - File: `service/AuthService.java` (lines 132–173)
+   - Purpose: Two-step email verification.
+   - Logic: Finds user by email; if OTP matches, sets `verified = true`, clears
+     `otp`, and saves; if OTP fails, **deletes** the unverified user row.
+
+5. `Product.@PrePersist / @PreUpdate` (`onCreate()` / `onUpdate()`)
+   - File: `entity/Product.java` (lines 60–107)
+   - Purpose: Guarantees non-null defaults (`status = "ACTIVE"`, `minStockLevel = 0`,
+     `stockQuantity = 0`) and bidirectional sync with legacy DB columns
+     `price` (`legacyPrice`) and `quantity` (`legacyQuantity`).
+
+6. `TransactionFilteringService.filterTransactions(Map<String, Object> filters, Pageable pageable)`
+   - File: `service/TransactionFilteringService.java` (lines 22–52)
+   - Purpose: Builds composable Spring Data JPA `Specification<Transaction>`
+     predicates dynamically based on optional filter keys (`productId`,
+     `transactionType`, `performedByUser`, `minQuantity`, `startDate`/`endDate`).
+
+================================================================================
+17. PERFORMANCE, SCALABILITY & OPTIMIZATION
+================================================================================
+
+17.1 Current Performance Bottlenecks in the Code
+------------------------------------------------
+1. `findAll()` Full-Table Scans in Memory:
+   - `DashboardService.getSummary()` calls `transactionRepository.findAll().stream()`
+     to sum `amount`, and `getSalesOverview()` loads ALL transactions into JVM
+     memory to filter by year and group by month.
+   - `DashboardService.getProductDistribution()`, `AnalyticsService.calculateInventoryAnalytics()`,
+     `TransactionService.getTotalTransactionAmount()`, `AdminController`,
+     `ManagerController`, `StaffController`, `ProfileRestController`, and
+     `StockAlertScheduler` all call `productRepository.findAll()` or
+     `transactionRepository.findAll()` instead of SQL `SUM()`/`COUNT()`/`GROUP BY`.
+2. Synchronous SMTP Calls Inside Requests & Transactions:
+   - `AlertService.evaluateStockAlert` runs inside `ProductService.stockIn`/`stockOut`'s
+     `@Transactional` block and calls `NotificationService` -> `EmailService.sendSimpleMessage`,
+     which opens a TCP/TLS connection to `smtp.gmail.com:587` for *every*
+     verified user! As verified user count grows, a single `stockOut` HTTP
+     request could stall for seconds waiting on Gmail SMTP and hold a HikariCP
+     DB connection open the entire time.
+3. Startup Normalization Overhead (`DataInitializerService`):
+   - Loops through 110 products doing individual `findBySku` + `save` queries on
+     every boot (220+ SQL roundtrips).
+4. Missing Secondary DB Indexes:
+   - Frequent filters on `alerts(status, severity, product_id)` and
+     `transactions(transaction_date, transaction_type, status)` lack explicit
+     composite indexes.
+
+17.2 Scaling Estimates (Qualitative & Assumptions)
+--------------------------------------------------
+- 100 Users / ~1,000 Products / ~10,000 Transactions:
+  Works smoothly on a single instance, except SMTP sending during `stockOut`
+  will cause noticeable UI lag (1–5s per alert email batch).
+- 10,000 Users / ~100,000 Transactions:
+  - `findAll()` aggregations in `DashboardService` / `TransactionService` will
+    spike JVM heap memory and GC pauses.
+  - Synchronous email loops to many verified users will hit HTTP timeouts and
+    Gmail's daily SMTP limits (typically 500 emails/day for standard Gmail).
+  - Concurrent `stockOut` requests will cause lost updates without DB locking.
+- 1,000,000 Users:
+  Requires horizontal scaling (multiple stateless app instances behind a load
+  balancer), read replicas / Redis caching for dashboards, async message queues
+  (Kafka/RabbitMQ) for alert notifications, ShedLock or dedicated worker for
+  scheduled jobs, and transactional email infrastructure (AWS SES/SendGrid).
+
+17.3 Concrete Optimization Plan
+-------------------------------
+1. Replace `findAll().stream()` with JPQL aggregate queries (`SELECT SUM(...)`,
+   `SELECT p.category, COUNT(p) FROM Product p GROUP BY p.category`).
+2. Add `@Async` (or Spring `ApplicationEvent` + `@TransactionalEventListener` +
+   `@Async`) for email notifications so DB transactions commit and release
+   connections before SMTP runs.
+3. Add Redis / Caffeine caching on dashboard summary metrics with short TTL or
+   invalidation on stock changes.
+4. Add `@Version` optimistic locking on `Product` (or atomic conditional SQL
+   updates) for `stockIn`/`stockOut`.
+
+================================================================================
+18. TESTING & DEBUGGING
+================================================================================
+
+18.1 Existing Tests
+-------------------
+- File: `inventra-auth/src/test/java/com/inventra/auth/InventraAuthApplicationTests.java`
+- Contains only `contextLoads()` (`@SpringBootTest`), which verifies that the
+  Spring context boots (and requires a reachable MySQL instance unless
+  overridden with H2 test properties).
+- `src/test/resources/` does not exist (it was deleted/removed in git status).
+
+18.2 What Tests Are Missing
+---------------------------
+- Unit tests (JUnit 5 + Mockito) for `ProductService` (`stockIn`/`stockOut`
+  bounds), `AlertValidationService`, `AuthService` (OTP verify/delete),
+  `JWTUtility`, and `ExportService`.
+- Web/Controller tests (`@WebMvcTest` / `MockMvc`) verifying role redirects,
+  HTTP status codes, and JSON schemas.
+- Integration tests (`@DataJpaTest` / Testcontainers MySQL) for custom JPQL
+  queries—which would immediately catch the `@Param("alertStatus")` bug in
+  `AlertRepository.findActiveAlertByProductAndType`!
+
+18.3 Example Test Cases to Add
+------------------------------
+1. `ProductServiceTest.stockOut_whenQuantityExceedsStock_throwsAndDoesNotLogTransaction()`:
+   Mock `Product` with `stockQuantity = 5`, call `stockOut(1L, 10, ...)`, assert
+   `IllegalArgumentException` and `verifyNoInteractions(transactionService)`.
+2. `AlertValidationServiceTest.validateProductStock_boundaryValues()`:
+   Test `quantity = 0` (`OUT_OF_STOCK`, `HIGH`), `quantity = 10` (`LOW_STOCK`),
+   `quantity = 11` (`null`).
+3. `AuthServiceTest.verifyOtp_wrongOtp_deletesUnverifiedUser()`:
+   Verify `userRepository.delete(user)` is invoked when OTP mismatches.
+
+18.4 Debugging & Local Verification Tools Already in Repo
+---------------------------------------------------------
+- `GET /health` -> Quick liveness check.
+- `GET /test-stock` UI + `TestStockAlertController` (`/api/test/stock-alerts/*`)
+  -> Manually trigger `checkStockLevelsEveryFourHours()` or simulate low/zero
+  stock without waiting 4 hours.
+- `spring.jpa.show-sql=true` -> Prints Hibernate SQL to console.
+- `stock-alert-utilities.sql` -> Pre-written MySQL diagnostic queries.
+
+================================================================================
+19. DEPLOYMENT & DEVOPS
+================================================================================
+
+19.1 Current Local Build & Run Flow (Verified in Workspace)
+-----------------------------------------------------------
+1. Ensure MySQL is running on `localhost:3306` with database `inventra`.
+2. Build fat JAR:
+   `cd d:\inventra-auth\inventra-auth`
+   `.\mvnw.cmd -DskipTests package`
+   Produces `target\inventra-auth-0.0.1-SNAPSHOT.jar` (~65.6 MB) repackaged by
+   `spring-boot-maven-plugin`.
+3. Run:
+   `java -jar target\inventra-auth-0.0.1-SNAPSHOT.jar`
+   (Or use root scripts `START.bat` / `start.sh` / `CLEAN_RESTART.bat` /
+   `clean_restart.sh` which invoke `mvnw spring-boot:run`).
+
+19.2 What Is Missing for DevOps / Production
+--------------------------------------------
+- No `Dockerfile` or `docker-compose.yml` in the repository.
+- No CI/CD pipeline (`.github/workflows/*.yml` is absent; `.github/` currently
+  only contains Java upgrade tool logs).
+- No Spring profiles (`application-dev.properties`, `application-prod.properties`).
+- No Spring Boot Actuator (`/actuator/health`, `/actuator/metrics`) dependency.
+
+19.3 Recommended Production Deployment Architecture
+---------------------------------------------------
+1. Containerize with a multi-stage `Dockerfile` (Maven build stage ->
+   `eclipse-temurin:21-jre-alpine` runtime stage).
+2. Add `docker-compose.yml` for local parity (App container + MySQL 8/9
+   container with named volume + healthcheck).
+3. Externalize all secrets (`DB_URL`, `DB_USER`, `DB_PASS`, `JWT_SECRET`,
+   `MAIL_USER`, `MAIL_PASS`) via environment variables.
+4. Set `spring.jpa.hibernate.ddl-auto=validate` with Flyway migrations,
+   `spring.jpa.show-sql=false`, and `server.error.include-stacktrace=never`.
+5. Add GitHub Actions CI (`mvn test package`) and deploy behind HTTPS reverse
+   proxy (Nginx / Cloud Load Balancer / Cloud Run / ECS) with managed MySQL (RDS).
+
+================================================================================
+20. CODE REVIEW: CONFIRMED BUGS, LIMITATIONS & IMPROVEMENTS
+================================================================================
+
+1. [CRITICAL] Security Bypass on REST APIs & Disabled JWTFilter
+   - Files: `SecurityConfig.java`, `JWTFilter.java`
+   - Issue: `anyRequest().permitAll()` and `@Component` commented out on `JWTFilter`.
+     Controllers like `ProductController`, `StockController`, `AlertController`,
+     `SupplierRestController`, `TransactionRestController`, and `ReportController`
+     can be called without login.
+   - Fix: Re-enable `JWTFilter` (or Spring Security session auth), populate
+     `SecurityContextHolder`, and enforce `.requestMatchers("/admin/**").hasRole("ADMIN")`, etc.
+
+2. [CRITICAL] Secrets Hardcoded in Repository
+   - Files: `application.properties`, `START.bat`, `CLEAN_RESTART.bat`, `start.sh`, `clean_restart.sh`
+   - Issue: DB password, JWT secret, and Gmail App Password are stored in plain text.
+   - Fix: Rotate exposed credentials immediately and load via environment variables.
+
+3. [HIGH] Broken Named Parameter in `AlertRepository.findActiveAlertByProductAndType`
+   - File: `AlertRepository.java` (lines 34–38)
+   - Issue: JPQL uses `:status`, while method signature declares `@Param("alertStatus") AlertStatus status`.
+     Calling this method will throw `IllegalArgumentException` / `QueryException` at runtime.
+   - Fix: Change `@Param("alertStatus")` to `@Param("status")`.
+
+4. [HIGH] `DataInitializerService` Overwrites Stock & Thresholds on Every Restart
+   - File: `DataInitializerService.java` (lines 146–190)
+   - Issue: On every app boot, it forces every product (including user-added or
+     tested low-stock products!) to `stockQuantity >= 200` and `minStockLevel = 10`.
+     This resets real/test low-stock state across restarts.
+   - Fix: Only seed initial products when `productRepository.count() == 0` (or
+     guard behind a property like `inventra.seed.enabled=false`).
+
+5. [HIGH] Race Condition on Concurrent `stockIn` / `stockOut`
+   - File: `ProductService.java` (lines 95–160)
+   - Issue: Read-modify-write in Java without `@Version` optimistic locking or
+     pessimistic DB lock can allow lost updates or negative stock under concurrent requests.
+   - Fix: Add `@Version` on `Product` or `@Lock(LockModeType.PESSIMISTIC_WRITE)`.
+
+6. [MEDIUM] Threshold Mismatch Between `AlertValidationService` and `StockAlertScheduler`
+   - Files: `AlertValidationService.java` (`quantity <= threshold`) vs
+     `StockAlertScheduler.java` (`stockQuantity < 10 && stockQuantity > 0`).
+   - Impact: A product with `stockQuantity == 10` or custom `minStockLevel`
+     behaves differently in real-time vs. 4-hour scheduled checks.
+   - Fix: Have `StockAlertScheduler` delegate threshold evaluation to `AlertValidationService`.
+
+7. [MEDIUM] OTP & Password Reset Tokens Never Expire; `Math.random()` Used for OTP
+   - Files: `User.java`, `AuthService.java`, `AuthPageController.java`
+   - Issue: `EmailService` promises 10-min OTP / 24-hr reset expiry, but no
+     expiry timestamp is persisted or validated. `Math.random()` is not
+     cryptographically secure.
+   - Fix: Store `otpExpiry` / `resetTokenExpiry` `LocalDateTime` fields and use `SecureRandom`.
+
+8. [MEDIUM] Wrong Table Name in `clear-database.sql`
+   - File: `clear-database.sql` (lines 7, 10, 13, 16)
+   - Issue: Queries `user` instead of `users` (`@Table(name = "users")`).
+   - Fix: Update table name to `users`.
+
+9. [MEDIUM] Stubbed Methods & Duplicated Logic
+   - Files: `ReportService.getReportById` (returns `"DUMMY"`), `ProductRepository`
+     (`findLowTransactionProducts` and `findByHighStockOutFrequency` return `List.of()`),
+     `AdminController.downloadFullReport` (manual CSV string building instead of `ExportService`).
+   - Fix: Implement repository queries, cache/persist generated reports, and unify CSV export.
+
+10. [LOW] Stack Traces Exposed & `System.out.println` Used Instead of Logger
+    - Files: `application.properties` (`server.error.include-stacktrace=always`),
+      `AuthService.java`, `AuthPageController.java`, `DataInitializerService.java`.
+    - Fix: Set `include-stacktrace=never` in prod, add `@RestControllerAdvice`,
+      and use SLF4J loggers consistently.
+
+================================================================================
+21. PROJECT ARCHITECTURE INTERVIEW PREPARATION (100 Q&As)
+================================================================================
+
+--------------------------------------------------------------------------------
+CATEGORY 1: PROJECT INTRODUCTION (Questions 1 to 10)
+--------------------------------------------------------------------------------
+
+Q1. What is Inventra, and what core problem does it solve?
+- Technical Answer: Inventra (`inventra-auth`) is a Spring Boot 3.5.10 and MySQL
+  inventory management system with role-based workflows (ADMIN, MANAGER, STAFF),
+  transactional stock ledger tracking, automated stock/expiry alerting, and
+  CSV/PDF reporting. It eliminates manual inventory spreadsheets, unverified
+  stock edits, and delayed detection of stockouts.
+- Simple Explanation: It's a warehouse management website that tracks every
+  item entering or leaving stock and automatically emails the team when items
+  run low or expire.
+- Project Example: `ProductService.stockOut` updates `products.stock_quantity`,
+  writes an audit row to `transactions`, and triggers `AlertService.evaluateStockAlert`.
+
+Q2. Who are the target users, and what can each role do?
+- Technical Answer: There are three roles stored in `User.role`: `ADMIN`,
+  `MANAGER`, and `STAFF`. `AdminController` restricts `/admin/**` to `ADMIN`
+  (users, settings, transactions, reports, alerts, products, suppliers).
+  `ManagerController` allows `MANAGER` or `ADMIN` (products, suppliers, alerts,
+  reports). `StaffController` allows `STAFF`, `MANAGER`, or `ADMIN` (stock
+  adjustments, product view, alerts).
+- Simple Explanation: Staff update stock quantities daily, Managers handle
+  suppliers/products/reports, and Admins oversee users, settings, and everything else.
+- Project Example: `AuthPageController.redirectByRole` routes logins to
+  `/admin/dashboard`, `/manager/dashboard`, or `/staff/dashboard`.
+
+Q3. How does Inventra differ from a basic CRUD inventory app?
+- Technical Answer: Beyond CRUD, it enforces atomic Stock-In/Stock-Out ledger
+  auditing (`transactions`), real-time alert state transitions (`ACTIVE` <->
+  `RESOLVED`), a `@Scheduled` 4-hour background monitor (`StockAlertScheduler`),
+  role-tailored SMTP notifications (`NotificationService`), Gmail OTP onboarding,
+  and in-memory CSV/PDF exports (`ExportService`).
+- Simple Explanation: A basic app just lets you edit numbers in a table.
+  Inventra keeps a history of every stock change, watches stock automatically
+  every 4 hours, and sends alert emails.
+- Project Example: `AlertService.evaluateStockAlert` auto-resolves `LOW_STOCK`
+  alerts when `ProductService.stockIn` restores stock above the threshold.
+
+Q4. What are the main inputs and outputs of the system?
+- Technical Answer: Inputs include auth credentials/OTP/reset tokens, product
+  and supplier DTO/entity payloads, stock movement quantities/notes, filter
+  parameters, and report requests. Outputs include Thymeleaf HTML views, JSON
+  REST responses, MySQL rows across 5 tables, Gmail SMTP emails, and CSV/PDF
+  binary downloads.
+- Simple Explanation: Users type in logins, product info, and stock changes;
+  the system outputs web dashboards, database records, email alerts, and
+  downloadable reports.
+- Project Example: `ReportController.exportReport` takes `reportId` and `format`
+  (`csv` or `pdf`) and returns a `byte[]` download with `Content-Disposition`.
+
+Q5. How does the application initialize data when starting fresh?
+- Technical Answer: `DataInitializerService` implements `CommandLineRunner`.
+  On boot, it seeds 3 verified users (`admin`, `manager`, `staff`), 5 suppliers
+  if empty, and 110+ categorized products (`Electronics`, `Furniture`, `Clothing`,
+  `Food & Beverage`, `Beauty & Personal Care`).
+- Simple Explanation: The first time you run the app, it automatically creates
+  demo accounts, suppliers, and over 100 sample products so you don't start
+  with an empty screen.
+- Project Example: `DataInitializerService.initializeUsers()` encodes default
+  passwords (`Admin@123`, `Manager@123`, `Staff@123`) using `PasswordEncoder`.
+
+Q6. What happens if someone tries to sign up with a non-Gmail address?
+- Technical Answer: `AuthPageController.sendOtp` explicitly checks
+  `if (!email.endsWith("@gmail.com"))` and redirects back to `/signup` with a
+  flash error attribute `"Email must end with @gmail.com"`.
+- Simple Explanation: Currently, signup only allows `@gmail.com` email addresses
+  because the OTP verification system is built around Gmail testing.
+- Project Example: `AuthPageController.java` lines 163–166.
+
+Q7. Why does Inventra track `expiryDate` on products?
+- Technical Answer: For perishable categories like `Food & Beverage` and
+  `Beauty & Personal Care` (seeded in `DataInitializerService`), `AlertValidationService.validateProductExpiry`
+  detects expired items or items expiring within 30 days (`<= 7 days` is `HIGH`
+  severity) and generates `AlertType.EXPIRY` alerts.
+- Simple Explanation: Food and skincare items can go bad, so the system warns
+  the team before products expire on the shelf.
+- Project Example: `DataInitializerService` lines 158–161 assign expiry dates
+  6–24 months ahead for perishable items.
+
+Q8. How does Inventra calculate total inventory value on dashboards?
+- Technical Answer: Controllers (`AdminController`, `ManagerController`,
+  `StaffController`) and `AnalyticsService` iterate `productRepository.findAll()`
+  and sum `unitPrice * stockQuantity` using `BigDecimal` (or `longValue()` in
+  `AnalyticsService`).
+- Simple Explanation: It multiplies each product's price by how many units are
+  in stock and adds them all together.
+- Project Example: `StaffController.staffDashboard` lines 67–74 uses
+  `BigDecimal.ZERO` reduction over all products.
+
+Q9. What is the `/test-stock` page and why was it built?
+- Technical Answer: `/test-stock` (`AuthPageController.testStockPage`) renders
+  `test-stock.html`, which interacts with `TestStockAlertController`
+  (`/api/test/stock-alerts/*`) so admins/managers can trigger
+  `StockAlertScheduler.checkStockLevelsEveryFourHours()` immediately and simulate
+  low/out-of-stock products without waiting 4 hours.
+- Simple Explanation: It's a built-in testing screen to simulate low stock and
+  test email alerts right away instead of waiting 4 hours for the timer.
+- Project Example: `POST /api/test/stock-alerts/set-low-stock/{productId}`
+  sets stock to 5 and triggers alert evaluation.
+
+Q10. What are the biggest real-world limitations of the current version?
+- Technical Answer: `SecurityConfig` permits all endpoints (`permitAll()`) and
+  `JWTFilter` is disabled; `DataInitializerService` resets stock >= 200 on every
+  restart; no optimistic/pessimistic DB locking on stock mutations; and
+  automated tests only cover `contextLoads()`.
+- Simple Explanation: The app works well functionally, but before putting it
+  live for real customers, we need to turn on full API security, stop startup
+  data resets, and add locking for simultaneous users.
+- Project Example: `SecurityConfig.java` line 26 (`.anyRequest().permitAll()`).
+
+--------------------------------------------------------------------------------
+CATEGORY 2: ARCHITECTURE (Questions 11 to 20)
+--------------------------------------------------------------------------------
+
+Q11. Which architectural patterns are used in Inventra?
+- Technical Answer: Inventra is a Monolithic Layered (N-Tier) application using
+  Spring MVC for server-rendered Thymeleaf pages alongside RESTful `@RestController`
+  APIs, backed by Spring Data JPA repositories.
+- Simple Explanation: All parts live in one Spring Boot app, split neatly into
+  layers: web controllers at the top, business services in the middle, and
+  database repositories at the bottom.
+- Project Example: `StockController` -> `ProductService` -> `ProductRepository` -> MySQL.
+
+Q12. Why did you choose a Monolith instead of Microservices?
+- Technical Answer: A monolith provides single-JVM ACID `@Transactional`
+  consistency across `Product`, `Transaction`, and `Alert` tables without
+  distributed saga complexity, and ships as a single executable JAR. For an
+  SME/academic inventory system, microservices would add unnecessary network
+  and DevOps overhead.
+- Simple Explanation: Keeping everything in one app ensures stock updates and
+  transaction logs succeed or fail together easily, without managing multiple
+  servers.
+- Project Example: `ProductService.stockOut` wraps product update, transaction
+  insert, and alert check in one `@Transactional` method.
+- Alternative Trade-off: Microservices would be chosen if alert notification
+  throughput or multi-warehouse order traffic needed independent horizontal scaling.
+
+Q13. Why are there both `*Controller` (MVC) and `*RestController` classes?
+- Technical Answer: MVC controllers (`AdminController`, `ManagerController`,
+  `StaffController`, `AuthPageController`) return Thymeleaf view names for full
+  HTML pages and also expose session-scoped `/admin/api/*` endpoints. REST
+  controllers (`ProductController`, `StockController`, `AlertController`, etc.)
+  provide clean JSON CRUD endpoints under `/api/*`.
+- Simple Explanation: Some controllers return whole web pages, while API
+  controllers return raw JSON data so JavaScript on the page can update tables
+  and charts without reloading.
+- Project Example: `AdminController.adminDashboard` returns `"admin-dashboard"`,
+  while `ProductController.stockIn` returns `ResponseEntity<Map<String, Object>>`.
+
+Q14. Why did you split Validation and Filtering into separate Service classes?
+- Technical Answer: To follow the Single Responsibility Principle (SRP) and
+  prevent bloated "God services". Validation rules live in `*ValidationService`
+  and query/filtering composition lives in `*FilteringService`.
+- Simple Explanation: Instead of putting 1,000 lines into one service file,
+  checking input rules and searching/filtering data are kept in their own helper
+  classes.
+- Project Example: `AlertService` delegates rule checks to
+  `AlertValidationService` and paginated multi-criteria searches to
+  `AlertFilteringService`.
+
+Q15. How do the frontend Thymeleaf pages communicate with the backend?
+- Technical Answer: Two ways: (1) Traditional HTML form POSTs (`POST /do-login`,
+  `POST /send-otp`) with server-side `Model` / `RedirectAttributes`, and (2)
+  asynchronous client-side `fetch()` calls to JSON endpoints like
+  `/admin/dashboard/data`, `/api/stock/add`, and `/api/alerts`.
+- Simple Explanation: Login/signup use standard form submits; dashboards and
+  stock buttons use JavaScript `fetch` to talk to JSON APIs behind the scenes.
+- Project Example: `admin-dashboard.html` loads Chart.js and fetches dashboard
+  metrics from `AdminController`.
+
+Q16. Is Inventra Event-Driven? Explain how alerts are triggered.
+- Technical Answer: Not via an async broker or Spring `ApplicationEvent` bus.
+  Alerts are triggered synchronously via direct service method invocation
+  (`ProductService` -> `AlertService.evaluateStockAlert`) and periodically via
+  time-based polling (`StockAlertScheduler` `@Scheduled`).
+- Simple Explanation: Alerts aren't sent through a message queue like Kafka;
+  instead, the stock service calls the alert service directly, plus a timer
+  checks everything every 4 hours.
+- Project Example: `ProductService.java` line 118 calls
+  `alertService.evaluateStockAlert(savedProduct)`.
+
+Q17. Explain the role of DTOs (`dto/`) in this architecture.
+- Technical Answer: DTOs decouple internal JPA entities from API contracts,
+  prevent over-fetching/lazy-loading serialization errors, and shape aggregated
+  data (counts, chart points, stats) cleanly for JSON responses.
+- Simple Explanation: DTOs are custom data containers used to send only the
+  exact fields a screen or chart needs instead of exposing raw database tables.
+- Project Example: `AlertResponse.fromEntity(alert)` maps `Alert` entities in
+  `AlertController`; `DashboardSummaryDto` shapes summary KPIs.
+
+Q18. Why does `DashboardRestController` have the path `/api/legacy-dashboard`?
+- Technical Answer: It exposes the original generic dashboard endpoints
+  (`/summary`, `/sales-overview`, `/product-distribution`, `/profile`) backed by
+  `DashboardService`, while newer role-specific portals (`AdminController`,
+  `ManagerController`, `StaffController`) serve `/admin/dashboard/data`,
+  `/manager/dashboard/data`, and `/staff/dashboard/data`.
+- Simple Explanation: It was the earlier shared dashboard API before separate
+  Admin, Manager, and Staff dashboards were added.
+- Project Example: `DashboardRestController.java` line 20.
+
+Q19. How are static UI assets and templates organized?
+- Technical Answer: All HTML templates live in `src/main/resources/templates/`,
+  grouped by prefix (`admin-*`, `manager-*`, `staff-*`, auth pages, and
+  `unused/`). External libraries (Chart.js, Font Awesome, Google Fonts `Inter`)
+  are loaded via CDNs inside the templates.
+- Simple Explanation: Every web page is an HTML file inside `templates/` named
+  by role, and icons/charts are pulled from public CDNs.
+- Project Example: `admin-dashboard.html` lines 7–13.
+
+Q20. If you refactored this architecture to a Modular Monolith or Microservices,
+what boundaries would you draw?
+- Technical Answer: Four bounded contexts: (1) Identity & Auth (`User`, OTP,
+  JWT), (2) Catalog & Suppliers (`Product`, `Supplier`), (3) Inventory Ledger
+  (`stockIn`/`stockOut`, `Transaction`), and (4) Alerting & Notifications
+  (`Alert`, `StockAlertScheduler`, `EmailService`).
+- Simple Explanation: We'd split it into four clean modules: Login/Users,
+  Products/Suppliers, Stock Transactions, and Alerts/Emails.
+- Project Example: `ProductService` currently directly depends on
+  `TransactionService` and `AlertService`; publishing a `StockChangedEvent`
+  would decouple them.
+
+--------------------------------------------------------------------------------
+CATEGORY 3: TECHNOLOGIES (Questions 21 to 30)
+--------------------------------------------------------------------------------
+
+Q21. Why Spring Boot 3.5.10 with Java 17+?
+- Technical Answer: Spring Boot 3 requires Java 17+ (Jakarta EE `jakarta.*`
+  namespace instead of `javax.*`), delivers auto-configuration for Tomcat,
+  HikariCP, Hibernate 6, Security, Mail, and Scheduling, and produces a
+  self-contained executable JAR.
+- Simple Explanation: Spring Boot 3 sets up the web server, database pool, and
+  email system automatically so we can focus on inventory features.
+- Project Example: `pom.xml` sets `<version>3.5.10</version>` and `<java.version>17</java.version>`,
+  and entities import `jakarta.persistence.*`.
+- Alternative: Node.js/Express or Django—Spring Boot was chosen for strong
+  static typing, mature JPA ORM, and enterprise Java tooling.
+
+Q22. Why Thymeleaf instead of React or Angular?
+- Technical Answer: Thymeleaf integrates natively with Spring MVC (`Model`
+  attributes, `RedirectAttributes`, HTML escaping) and packages directly inside
+  the Spring Boot JAR without maintaining a separate Node/npm build, CORS
+  complexity, or dual deployments.
+- Simple Explanation: Thymeleaf lets Java render web pages directly from one
+  project instead of building and hosting a separate React frontend.
+- Project Example: `AuthPageController` returns `"verify-otp"` and passes
+  flash attributes like `email` directly to `verify-otp.html`.
+- Alternative: React SPA would be better for rich offline-capable UX or mobile
+  apps sharing one API.
+
+Q23. Why MySQL instead of MongoDB (NoSQL)?
+- Technical Answer: Inventory management has highly relational entities
+  (`Product` -> `Supplier`, `Transaction` -> `Product`) and requires strict
+  ACID consistency when updating stock quantities and inserting audit rows.
+  MySQL enforces structured types (`DECIMAL(19,2)` for currency) and ACID
+  transactions cleanly.
+- Simple Explanation: Financial and stock numbers need strict accuracy and
+  relationships between tables, which SQL databases like MySQL handle best.
+- Project Example: `Transaction.amount` uses `BigDecimal` mapped to
+  `decimal(19,2)` in MySQL.
+
+Q24. What is HikariCP and how is it used here?
+- Technical Answer: HikariCP is Spring Boot's default high-performance JDBC
+  connection pool (`HikariDataSource`). It reuses open MySQL connections across
+  requests rather than opening a new TCP/DB handshake per query.
+- Simple Explanation: Instead of connecting and disconnecting from MySQL on
+  every click, HikariCP keeps a pool of ready connections open.
+- Project Example: Startup logs show `HikariPool-1 - Added connection com.mysql.cj.jdbc.ConnectionImpl`.
+
+Q25. What is Hibernate ORM and how does Spring Data JPA sit on top of it?
+- Technical Answer: Hibernate ORM implements the Jakarta Persistence (JPA)
+  specification—mapping Java entities to SQL tables, managing dirty checking,
+  and generating SQL. Spring Data JPA sits above Hibernate, generating
+  repository implementations (`JpaRepository`) from interface method names.
+- Simple Explanation: Hibernate translates Java objects to MySQL rows; Spring
+  Data JPA writes the standard database lookup methods for us automatically.
+- Project Example: `UserRepository` extends `JpaRepository<User, Long>` and
+  defines `findByEmail(String email)` with zero SQL implementation code.
+
+Q26. Why does the project use `BigDecimal` for prices and transaction amounts
+instead of `double` or `float`?
+- Technical Answer: IEEE 754 floating-point types (`double`/`float`) cannot
+  accurately represent base-10 decimals (e.g., `0.1 + 0.2 != 0.3`), causing
+  rounding bugs in financial totals. `BigDecimal` provides exact decimal arithmetic.
+- Simple Explanation: `double` has tiny rounding errors with money; `BigDecimal`
+  keeps exact cents.
+- Project Example: `Product.unitPrice` and `Transaction.amount` (`precision = 19, scale = 2`)
+  both use `BigDecimal`.
+
+Q27. How does Chart.js work with the backend?
+- Technical Answer: `admin-dashboard.html` (and other role dashboards) loads
+  Chart.js via CDN and fetches JSON arrays from backend endpoints (e.g.,
+  `/admin/dashboard/data` or `/api/legacy-dashboard/sales-overview`), then
+  renders `<canvas>` bar/pie/line charts client-side.
+- Simple Explanation: The Java backend sends the numbers as JSON, and Chart.js
+  draws the interactive graphs in the browser.
+- Project Example: `ChartService` and `DashboardService.getSalesOverview` /
+  `getProductDistribution` prepare monthly sales and category count DTOs.
+
+Q28. How does Spring Mail (`JavaMailSender`) connect to Gmail?
+- Technical Answer: `spring-boot-starter-mail` auto-configures a `JavaMailSender`
+  bean from `spring.mail.*` properties (`smtp.gmail.com`, port `587`, SMTP
+  authentication, and STARTTLS encryption) using a Gmail App Password.
+- Simple Explanation: Spring logs into Gmail securely over TLS on port 587 to
+  send verification and alert emails.
+- Project Example: `EmailService.sendSimpleMessage` constructs a
+  `SimpleMailMessage` and calls `mailSender.send(msg)`.
+
+Q29. What Java version features are used in the codebase?
+- Technical Answer: Compiled with Java 17 target (`pom.xml`), using `switch`
+  expressions (`NotificationService.buildEmailSubject`), `LocalDate`/`LocalDateTime`
+  (`java.time`), `List.of()`, `.toList()` stream terminal operations, and
+  `jakarta.*` namespaces.
+- Simple Explanation: It uses modern Java 17 features like clean `switch` arrows
+  and modern date/time APIs.
+- Project Example: `NotificationService.java` lines 208–212 use Java 14+ switch
+  expression arrows (`case HIGH -> "🔴";`).
+
+Q30. Why use Maven Wrapper (`mvnw` / `mvnw.cmd`)?
+- Technical Answer: Maven Wrapper locks the exact Maven version in
+  `.mvn/wrapper` and downloads it automatically if missing, ensuring consistent
+  builds across developer machines and CI environments without pre-installing Maven.
+- Simple Explanation: Anyone cloning the project can build it with `.\mvnw.cmd`
+  even if Maven isn't installed on their PC.
+- Project Example: Both `START.bat` and `CLEAN_RESTART.bat` invoke `call mvnw.cmd`.
+
+--------------------------------------------------------------------------------
+CATEGORY 4: PACKAGES & DEPENDENCIES (Questions 31 to 40)
+--------------------------------------------------------------------------------
+
+Q31. Why are three JJWT artifacts (`jjwt-api`, `jjwt-impl`, `jjwt-jackson`)
+declared in `pom.xml`?
+- Technical Answer: Since JJWT 0.11+, the API (`jjwt-api`, compile scope) is
+  separated from the runtime implementation (`jjwt-impl`, runtime scope) and
+  JSON serializer (`jjwt-jackson`, runtime scope) so consumers program only
+  against stable interfaces.
+- Simple Explanation: `api` gives the classes we write code against, `impl` runs
+  the cryptographic signing, and `jackson` converts token claims to/from JSON.
+- Project Example: `JWTUtility.java` imports `io.jsonwebtoken.Jwts` and `Claims`.
+
+Q32. Why did you choose OpenPDF (`com.github.librepdf:openpdf`) over iText?
+- Technical Answer: Modern iText (5/7) uses the AGPL license, requiring open-
+  sourcing commercial apps or buying a paid license. OpenPDF 1.3.30 is a fork
+  of older LGPL/MPL-licensed iText, making it commercially friendly while
+  keeping a simple Java API (`Document`, `Paragraph`, `PdfWriter`).
+- Simple Explanation: OpenPDF avoids iText's strict commercial license while
+  giving an easy API to build PDFs in Java.
+- Project Example: `ExportService.exportToPdf` (`pom.xml` comment even notes
+  `OpenPDF for PDF generation (replaces iText)`).
+
+Q33. Why use `commons-csv` instead of manually concatenating comma-separated strings?
+- Technical Answer: Manual CSV formatting breaks if product names or
+  descriptions contain commas, quotes, or newlines. `org.apache.commons:commons-csv`
+  (`CSVFormat.DEFAULT`) automatically handles RFC-4180 quoting and escaping.
+- Simple Explanation: A product named `"Desk, Large"` would break a naive comma
+  split; Commons CSV safely wraps and escapes fields.
+- Project Example: `ExportService.exportToCsv` uses `CSVPrinter`, whereas
+  `AdminController.csv(...)` implements manual quote escaping (inconsistency we
+  should unify).
+
+Q34. How does Lombok work in `pom.xml`, and why is it configured in two places?
+- Technical Answer: Lombok (`1.18.32`) is declared as a `<dependency>` with
+  `<scope>provided</scope>` AND inside `maven-compiler-plugin`'s
+  `<annotationProcessorPaths>`. `provided` keeps it out of the runtime fat JAR,
+  while `annotationProcessorPaths` ensures `javac` runs Lombok's AST processor
+  during compilation.
+- Simple Explanation: Lombok generates getters/loggers during compile time and
+  isn't needed once the JAR is built.
+- Project Example: `User.java` uses `@Data`; `AuthService.java` uses `@Slf4j`.
+
+Q35. Why is `mysql-connector-j` marked `<scope>runtime</scope>`?
+- Technical Answer: Application code programs against standard JDBC (`java.sql.*`)
+  and JPA (`jakarta.persistence.*`) interfaces—it doesn't import `com.mysql.*`
+  classes directly. Thus the driver is only needed at runtime by HikariCP/Hibernate.
+- Simple Explanation: Our code talks to standard Java database interfaces, so
+  the MySQL driver is only plugged in when the app runs.
+- Project Example: `pom.xml` lines 58–62.
+
+Q36. Why is `spring-boot-starter-parent` used as `<parent>` in `pom.xml`?
+- Technical Answer: It provides curated dependency management (BOM) so Spring
+  Boot starters, Hibernate, Jackson, Tomcat, and JUnit versions match cleanly
+  without explicit version tags, plus default compiler and plugin configurations.
+- Simple Explanation: It acts as a master compatibility list so all Spring
+  libraries work together without version conflicts.
+- Project Example: `pom.xml` lines 9–14 (`3.5.10`).
+
+Q37. Are there any unused or partially used dependencies in `pom.xml`?
+- Technical Answer: Yes. `spring-security-test` is declared in `test` scope,
+  but no security unit/MockMvc tests exist yet (`InventraAuthApplicationTests`
+  only runs `contextLoads()`). Also `jjwt` is only used for token generation in
+  `AuthService` because `JWTFilter` is disabled.
+- Simple Explanation: We have the security testing package ready in `pom.xml`,
+  though we haven't written security tests with it yet.
+- Project Example: `pom.xml` lines 97–101.
+
+Q38. What is `spring-boot-maven-plugin` doing during `mvnw package`?
+- Technical Answer: It runs the `repackage` goal after `maven-jar-plugin`,
+  embedding all runtime dependency JARs inside `BOOT-INF/lib/` and adding
+  `JarLauncher` so `java -jar target/inventra-auth-0.0.1-SNAPSHOT.jar` runs directly.
+- Simple Explanation: It bundles your compiled classes plus all libraries (Tomcat,
+  MySQL driver, Spring) into one runnable JAR file.
+- Project Example: `pom.xml` lines 139–142; `.original` is the thin JAR before
+  repackaging.
+
+Q39. Why is Jackson present even though `pom.xml` doesn't list `jackson-databind` explicitly?
+- Technical Answer: `spring-boot-starter-web` pulls in `spring-boot-starter-json`
+  transitively, which includes `jackson-databind` and `jackson-datatype-jsr310`
+  (for `LocalDate`/`LocalDateTime` JSON serialization). `jjwt-jackson` also uses Jackson.
+- Simple Explanation: `spring-boot-starter-web` brings Jackson in automatically
+  as a transitive dependency to convert Java objects to JSON.
+- Project Example: `ProductController` returns `Product` (containing
+  `LocalDateTime createdAt`) serialized to JSON automatically.
+
+Q40. What would break if you removed `spring-boot-starter-thymeleaf`?
+- Technical Answer: Spring MVC view resolution for returning logical view names
+  like `"login"`, `"admin-dashboard"`, and `"test-stock"` would fail with
+  `404` / circular view path errors, breaking all HTML pages.
+- Simple Explanation: The REST JSON APIs would still work, but every web page
+  (`login.html`, dashboards) would stop rendering.
+- Project Example: `AuthPageController`, `AdminController`, `ManagerController`,
+  and `StaffController` all return Thymeleaf template names.
+
+--------------------------------------------------------------------------------
+CATEGORY 5: MODELS & AI (Questions 41 to 50)
+--------------------------------------------------------------------------------
+
+Q41. Does Inventra use any AI, Machine Learning, or LLM models?
+- Technical Answer: No. Inspection of `pom.xml`, `application.properties`, and
+  all Java classes confirms zero ML/LLM/embedding models or AI SDKs are used.
+  All analytics and recommendations are deterministic rule-based Java logic.
+- Simple Explanation: There is no AI or ChatGPT model in this project—all
+  calculations and recommendations are exact Java rules.
+- Project Example: `RecommendationService.generateRecommendations` uses `if`
+  thresholds on `stockOutFrequency`, `lowStockCount`, `fastMoving`, and `slowMoving`.
+
+Q42. What does `RecommendationService` actually do under the hood?
+- Technical Answer: It takes the `Map<String, Object>` produced by
+  `AnalyticsService.calculateInventoryAnalytics()` and applies deterministic
+  thresholds (`stockOutFreq > 5`, `lowStockCount > 10`, `fastMoving > 3`,
+  `slowMoving > 5`) to emit human-readable inventory recommendations.
+- Simple Explanation: It checks counts like how many items ran out of stock and
+  prints pre-written advice like "Increase safety stock".
+- Project Example: `RecommendationService.java` lines 11–40.
+
+Q43. Explain the "Data Models" (Domain Entities) used in Inventra.
+- Technical Answer: While there are no ML models, the project has 5 JPA domain
+  data models: `User`, `Product`, `Supplier`, `Transaction`, and `Alert`,
+  mapping directly to MySQL tables.
+- Simple Explanation: In Java/Spring, "models" here mean database entity classes
+  representing Users, Products, Suppliers, Transactions, and Alerts.
+- Project Example: `entity/Product.java`, `entity/Alert.java`.
+
+Q44. If an interviewer asks "How could you add AI/ML to Inventra?", what is a
+practical, realistic architecture?
+- Technical Answer: Add demand forecasting (predicting days-until-stockout per
+  SKU from historical `transactions` using time-series regression/moving
+  average or a Python microservice via REST) to make `minStockLevel` dynamic
+  instead of hardcoded `10`, and optionally an LLM natural-language report
+  summarizer via Spring AI.
+- Simple Explanation: We could use past Stock-Out history to predict when an
+  item will run out before it actually hits 10 units.
+- Project Example: `Transaction` already stores `product`, `quantity`,
+  `transactionType = STOCK_OUT`, and `transactionDate`, which is the exact
+  time-series dataset needed for forecasting.
+
+Q45. Why are deterministic thresholds (`< 10`, `== 0`) used for alerts right now
+instead of ML anomaly detection?
+- Technical Answer: Deterministic thresholds are transparent, predictable,
+  zero-latency, require no historical training dataset on day one, and match
+  standard warehouse reorder-point (ROP) practices.
+- Simple Explanation: Every store knows "alert me when fewer than 10 items are
+  left"—it's simple, reliable, and works immediately with zero training data.
+- Project Example: `AlertValidationService.DEFAULT_MINIMUM_STOCK_THRESHOLD = 10`.
+
+Q46. What limitations exist in `AnalyticsService` today?
+- Technical Answer: `AnalyticsService.calculateInventoryAnalytics()` calls
+  `productRepository.findLowTransactionProducts()` which is a stub returning
+  `List.of()`, so `slowMovingProducts` is always `0`. Also `fastMovingProducts`
+  counts total `STOCK_OUT` transactions rather than distinct fast-moving SKUs.
+- Simple Explanation: The slow-moving products metric is currently a placeholder
+  returning zero, and fast-moving counts total stock-out events instead of
+  unique products.
+- Project Example: `ProductRepository.java` lines 17–19 and `AnalyticsService.java`
+  lines 38–44.
+
+Q47. Why does `ChartService` exist separately from `AnalyticsService`?
+- Technical Answer: `AnalyticsService` computes raw KPI metrics from JPA
+  repositories, while `ChartService` transforms label/value lists into chart-
+  ready `{label, value, color}` or `{x, y}` structures for frontend rendering.
+- Simple Explanation: One service calculates the math; the other formats the
+  numbers into slices and bars for charts.
+- Project Example: `ReportService.generateReport` calls `analyticsService` first,
+  then passes counts into `chartService.generatePieChart(...)`.
+
+Q48. Why does `Product` store `unitPrice` as `BigDecimal` while `AnalyticsService`
+uses `p.getUnitPrice().longValue()`?
+- Technical Answer: `AnalyticsService` casts `unitPrice` to `longValue()`, which
+  truncates cents (e.g., `$24.99` becomes `24`). By contrast, `StaffController`
+  and `ProfileRestController` properly multiply `BigDecimal` values. That
+  truncation in `AnalyticsService` is a minor precision bug to mention!
+- Simple Explanation: `AnalyticsService` drops decimal cents when summing stock
+  value, unlike `StaffController` which keeps exact `BigDecimal` math.
+- Project Example: `AnalyticsService.java` line 29 vs `StaffController.java` line 72.
+
+Q49. Could `RecommendationService` be made configurable without code changes?
+- Technical Answer: Yes—externalize thresholds (`5`, `10`, `3`) into
+  `application.properties` via `@Value` or `@ConfigurationProperties`, or store
+  per-category rules in the database.
+- Simple Explanation: Move the hardcoded numbers (`5`, `10`) into config
+  properties so admins can tune them without recompiling Java.
+- Project Example: `RecommendationService.java` lines 19–33.
+
+Q50. How would you prevent hallucinated/bad predictions if you ever added an
+LLM assistant to query inventory?
+- Technical Answer: Never let an LLM execute raw SQL; expose read-only,
+  role-authorized Spring service tools (e.g., `getLowStockProducts()`), validate
+  structured JSON parameters, and ground responses strictly in database results.
+- Simple Explanation: Only let an AI call safe, read-only Java methods instead
+  of touching the database directly.
+- Project Example: Existing `StockController` / `AlertController` GET endpoints
+  could serve as read-only tool wrappers if an AI agent were added later.
+
+--------------------------------------------------------------------------------
+CATEGORY 6: TOOLS & APIS (Questions 51 to 60)
+--------------------------------------------------------------------------------
+
+Q51. How is the REST API structured across the project, and what HTTP status
+codes are used?
+- Technical Answer: Controllers return `ResponseEntity<?>` with `200 OK` for
+  reads/updates, `201 Created` on resource creation (`ProductController.addProduct`,
+  `SupplierRestController.addSupplier`, `TransactionRestController.addTransaction`),
+  `400 Bad Request` on validation errors, `401 Unauthorized` / `403 Forbidden`
+  on session/role failures, `404 Not Found` for missing IDs, and `500` on
+  unhandled errors.
+- Simple Explanation: Every API returns clear JSON with standard HTTP status
+  codes like `201` when created, `400` when input is invalid, and `404` when
+  an item isn't found.
+- Project Example: `ProductController.java` lines 43, 48, 69.
+
+Q52. Why do `/api/*` controllers use `@CrossOrigin(origins = "*")`?
+- Technical Answer: It adds `Access-Control-Allow-Origin: *` headers so external
+  tools, standalone HTML pages, or separate dev frontend ports can call the
+  REST APIs without browser CORS errors.
+- Simple Explanation: It tells browsers to allow API requests from any website
+  origin during development.
+- Project Example: `StockController.java` line 17, `AlertController.java` line 27.
+- Trade-off: In production, restrict `origins` to trusted domains, especially
+  if cookies/`HttpSession` are used.
+
+Q53. How does `EmailService` work, and how are role-specific emails built?
+- Technical Answer: `EmailService` injects `JavaMailSender` and exposes
+  `sendOtp`, `sendResetLink`, and `sendSimpleMessage`. `NotificationService` and
+  `StockAlertScheduler` group verified users (`userRepository.findByVerifiedTrue()`)
+  into `ADMIN`, `MANAGER`, and `STAFF` buckets and customize the email body
+  action instructions per role.
+- Simple Explanation: `EmailService` sends the email via Gmail, while
+  `NotificationService` writes different advice for Admins, Managers, and Staff.
+- Project Example: `NotificationService.buildRoleActionLine` gives `"Approve urgent procurement"`
+  to ADMIN vs `"Stop issuing this item"` to STAFF for `OUT_OF_STOCK`.
+
+Q54. What happens if `userRepository.findByVerifiedTrue()` returns no users
+when an alert triggers?
+- Technical Answer: Both `NotificationService.sendEmailNotification` and
+  `StockAlertScheduler` fall back to sending the email to `alert.notifications.email.admin`
+  (configured as `admin@inventra.com` in `application.properties`).
+- Simple Explanation: If no verified users are found in the database, it sends
+  the alert to the backup admin email address.
+- Project Example: `NotificationService.java` lines 173–176.
+
+Q55. How does CSV and PDF report export work in `ReportController` & `ExportService`?
+- Technical Answer: `GET /api/reports/export/{reportId}/{format}` fetches a
+  `ReportDto`, delegates to `ExportService.exportToCsv` (Apache Commons CSV) or
+  `ExportService.exportToPdf` (OpenPDF), sets `Content-Type` (`text/csv` or
+  `application/pdf`) and `Content-Disposition: attachment; filename=...`, and
+  returns `byte[]`.
+- Simple Explanation: It builds the CSV or PDF in memory and sends the bytes
+  straight to the browser as a downloadable file.
+- Project Example: `ReportController.java` lines 45–69 and `ExportService.java`
+  lines 20–62.
+
+Q56. How does pagination and sorting work on the `/api/alerts` and `/api/products` endpoints?
+- Technical Answer: Controllers accept `page`, `size`, `sortBy`, and
+  `sortDirection` query parameters, wrap them in `PageRequest.of(page, size, sort)`
+  (`Pageable`), and return Spring Data `Page<T>` metadata (`totalItems`,
+  `totalPages`, `currentPage`, content list).
+- Simple Explanation: Instead of loading 1,000 rows at once, the API lets the
+  UI ask for page 0 with 10 items sorted newest-first.
+- Project Example: `AlertFilteringService.filterAlerts` lines 35–54.
+
+Q57. Explain `TestStockAlertController`—how is it protected and what endpoints
+does it expose?
+- Technical Answer: Mapped at `/api/test/stock-alerts`, it inspects
+  `HttpSession` attribute `"userRole"`—requiring `"ADMIN"` for `/check-now`,
+  `/set-low-stock/{id}`, `/set-out-of-stock/{id}`, `/restore-stock/{id}`, and
+  `"ADMIN"` or `"MANAGER"` for `/low-stock`, `/out-of-stock`, `/summary`
+  (returning `403 Forbidden` otherwise).
+- Simple Explanation: It's an admin/manager-only test API to force an alert
+  scan or temporarily drop a product's stock to 0 or 5 to verify emails work.
+- Project Example: `TestStockAlertController.java` lines 44–61.
+
+Q58. Why are there two transaction controllers: `TransactionController` and
+`TransactionRestController`?
+- Technical Answer: `TransactionRestController` (`/api/transactions`) provides
+  basic CRUD, single-field searches, and KPI stats. `TransactionController`
+  (`/api/transaction-history`) supports multi-criteria dynamic filtering via
+  `TransactionFilteringService` (`Specification`), stock-in/out counts, and recent 10 items.
+- Simple Explanation: `/api/transactions` handles creating/editing transactions,
+  while `/api/transaction-history` is built for multi-filter history searches
+  and charts.
+- Project Example: `TransactionController.getTransactions` vs
+  `TransactionRestController.getAllTransactions`.
+
+Q59. How does `AdminController.downloadFullReport` differ from `ReportController.exportReport`?
+- Technical Answer: `AdminController` (`/admin/api/reports/download`) checks
+  an `ADMIN` session and builds one combined multi-section CSV (Summary,
+  Products, Suppliers, Transactions, Alerts, Users) using a custom `csv()`
+  helper. `ReportController` (`/api/reports/export/{id}/{format}`) uses
+  `ExportService` for single `ReportDto` CSV or PDF export.
+- Simple Explanation: Admin download exports the entire database snapshot in
+  one CSV, whereas `/api/reports/export` exports a specific analytics report as CSV or PDF.
+- Project Example: `AdminController.java` lines 577–696.
+
+Q60. What does `GET /health` vs `GET /api/reports/health-check` do?
+- Technical Answer: `HomeController.health()` (`GET /health`) returns plain text
+  `"Backend is running!"` for quick HTTP uptime checks. `ReportRestController.getSystemHealth()`
+  (`GET /api/reports/health-check`) returns JSON module status flags and a timestamp.
+- Simple Explanation: `/health` is a simple text ping; `/api/reports/health-check`
+  returns structured JSON showing module statuses.
+- Project Example: `HomeController.java` lines 9–13.
+
+--------------------------------------------------------------------------------
+CATEGORY 7: BACKEND & DATABASE (Questions 61 to 70)
+--------------------------------------------------------------------------------
+
+Q61. Describe the 5 database tables and their relationships.
+- Technical Answer: `users` (auth/roles), `suppliers` (vendor details),
+  `products` (SKUs with `@ManyToOne` FK `supplier_id` to `suppliers`),
+  `transactions` (stock movements referencing `product_id` via `@ManyToOne(LAZY)`
+  with `ConstraintMode.NO_CONSTRAINT`), and `alerts` (references `product_id` as
+  a scalar `Long` column without JPA FK mapping).
+- Simple Explanation: Suppliers provide Products; Products have Transactions
+  when stock moves and Alerts when stock is low or expiring; Users manage it all.
+- Project Example: `Product.java` line 24 (`@ManyToOne Supplier`),
+  `Transaction.java` line 33 (`@ManyToOne Product`), `Alert.java` line 15 (`Long productId`).
+
+Q62. Why does `Alert` store `productId` and `productName` as plain columns
+instead of a `@ManyToOne Product` relationship?
+- Technical Answer: Denormalizing `productId` and `productName` keeps `Alert`
+  lightweight (no extra JOIN or lazy-loading proxy serialization issues in JSON)
+  and preserves historical alert context even if a product is later deleted or renamed.
+- Simple Explanation: Saving the product's ID and name directly on the alert
+  makes alert queries faster and keeps the alert readable even if the product changes.
+- Project Example: `Alert.java` lines 15–19.
+
+Q63. Explain `Transaction.@PrePersist`, `@PreUpdate`, and `@PostLoad`.
+- Technical Answer: Before insert (`@PrePersist`), `Transaction.onCreate()`
+  auto-generates `transactionId` (`"TXN-STOCK-" + millis`) if null, sets
+  `transactionDate`/`createdAt`/`updatedAt`, and defaults `performedByUser`
+  (`"SYSTEM"`), `amount` (`0`), `paymentMethod` (`"INTERNAL"`), and `status`
+  (`"COMPLETED"`). `@PostLoad` synchronizes `transactionDate` and `createdAt`
+  when reading legacy rows where one column may be null.
+- Simple Explanation: Even if a caller omits optional transaction fields—or reads
+  old database rows—JPA lifecycle hooks automatically fill in clean defaults.
+- Project Example: `Transaction.java` lines 75–121.
+
+Q64. Why did you need `migration-transaction.sql`?
+- Technical Answer: Earlier versions of `transactions` were oriented around sales/
+  orders (`amount`, `customer_name`, `payment_method`) rather than inventory
+  movements (`product_id`, `quantity`, `transaction_type`, `performed_by_user`).
+  `migration-transaction.sql` safely adds the new columns (`ADD COLUMN IF NOT EXISTS`)
+  and backfills existing rows (`COALESCE(...)`) so Hibernate and reporting queries
+  don't crash on nulls.
+- Simple Explanation: When the app upgraded from simple payment transactions to
+  stock-tracking transactions, this SQL script updated existing database tables
+  without losing old data.
+- Project Example: `inventra-auth/migration-transaction.sql` lines 5–33.
+
+Q65. How does `TransactionFilteringService` implement dynamic multi-field search?
+- Technical Answer: It uses Spring Data JPA's `Specification<Transaction>`
+  (Criteria API) enabled by `JpaSpecificationExecutor<Transaction>` on
+  `TransactionRepository`. Optional predicates (`productId`, `transactionType`,
+  case-insensitive `performedByUser`, `minQuantity`, `transactionDate` between)
+  are chained via `spec.and(...)` only when present in the `filters` map.
+- Simple Explanation: Instead of writing 20 separate repository methods for
+  every filter combination, JPA builds the `WHERE` clause dynamically for
+  whichever filters the user picked.
+- Project Example: `TransactionFilteringService.java` lines 22–52.
+
+Q66. How does `AlertRepository.findAlertsWithFilters` achieve optional filtering
+in JPQL?
+- Technical Answer: It uses the pattern `(:param IS NULL OR a.field = :param)`
+  for `alertType`, `severity`, `status`, and `productId`, combined with a
+  `Pageable` argument.
+- Simple Explanation: If a filter parameter is null, that condition is skipped;
+  if provided, it filters by that value.
+- Project Example: `AlertRepository.java` lines 44–54.
+
+Q67. Explain `ProductValidationService.validateProduct` when updating vs. creating
+a product.
+- Technical Answer: It checks if `sku` exists via `productRepository.findBySku(sku)`.
+  If found, it rejects creation (`product.getProductId() == null`), or rejects
+  updates if `existingBySku.getProductId()` differs from `product.getProductId()`,
+  allowing a product to keep its own SKU during edits.
+- Simple Explanation: It stops two different products from having the same SKU,
+  while still letting you edit a product without changing its own SKU.
+- Project Example: `ProductValidationService.java` lines 38–46.
+
+Q68. What happens if `ProductService.stockOut` is called with `quantity = 0` or
+`quantity = -5`, or `quantity > stockQuantity`?
+- Technical Answer: `ProductValidationService.validateStockQuantity` throws
+  `IllegalArgumentException("Quantity must be greater than zero")`. If
+  `quantity > currentQuantity`, `validateStockOut` throws
+  `IllegalArgumentException("Insufficient stock. Available: ..., Requested: ...")`.
+  No DB writes occur.
+- Simple Explanation: Negative/zero quantities or removing more stock than you
+  actually have are blocked before touching the database.
+- Project Example: `ProductValidationService.java` lines 91–112.
+
+Q69. Why is `Transaction.amount` computed as `product.getUnitPrice().multiply(BigDecimal.valueOf(quantity))`?
+- Technical Answer: In `TransactionService.logStockTransaction`, every stock
+  movement calculates its monetary value (`unitPrice * quantity`) so dashboard
+  revenue/volume totals (`getTotalTransactionAmount()`, `DashboardService.getSummary()`)
+  stay accurate automatically.
+- Simple Explanation: Whenever 10 items worth \$50 move in or out, the system
+  automatically records a \$500 transaction value.
+- Project Example: `TransactionService.java` lines 129–131.
+
+Q70. What bug exists in `AlertRepository.findActiveAlertByProductAndType`?
+- Technical Answer: The `@Query` binds `:status`, whereas the method parameter is
+  annotated `@Param("alertStatus") AlertStatus status`. Hibernate throws a named-
+  parameter binding error if invoked. The fix is `@Param("status")`.
+- Simple Explanation: The SQL query expects `:status`, but the Java parameter
+  was accidentally named `"alertStatus"`, which would crash if called.
+- Project Example: `AlertRepository.java` lines 34–38.
+
+--------------------------------------------------------------------------------
+CATEGORY 8: CODE & WORKING FLOW (Questions 71 to 80)
+--------------------------------------------------------------------------------
+
+Q71. Trace what happens when a user registers (`POST /send-otp`) and then enters
+the wrong OTP (`POST /verify-otp`).
+- Technical Answer: `sendOtp` saves the `User` with `verified = false`, BCrypt-
+  hashed password, and a 6-digit `otp`, then emails it. When `verifyOtp` receives
+  a non-matching OTP, `AuthService.verifyOtp` explicitly calls
+  `userRepository.delete(user)` and returns `"Invalid OTP. Please register again."`,
+  prompting `/signup` with an error flash message.
+- Simple Explanation: During signup, the account is saved temporarily as
+  unverified. If the user types the wrong OTP, that temporary account is
+  deleted so they have to sign up again.
+- Project Example: `AuthService.java` lines 161–167; `AuthPageController.java` lines 241–244.
+
+Q72. What happens if a user registers, closes the browser without verifying OTP,
+and later tries to log in?
+- Technical Answer: `AuthService.authenticateByEmail` sees `!user.isVerified()`
+  and returns `"UNVERIFIED"`. `AuthPageController.doLogin` catches `"UNVERIFIED"`,
+  generates a fresh 6-digit OTP, saves it on the user, emails it, and redirects
+  to `/verify-otp-page`.
+- Simple Explanation: If an unverified user tries to log in, the system blocks
+  login, sends a brand-new OTP to their Gmail, and sends them to the OTP page.
+- Project Example: `AuthPageController.java` lines 286–310.
+
+Q73. Explain how `AuthPageController.doLogin` combines JWT and `HttpSession`.
+- Technical Answer: `authService.authenticateByEmail(email, password)` returns
+  either an error/marker string or a JWT token starting with `"ey"` (Base64-encoded
+  JSON header). `doLogin` checks `if (token.startsWith("ey"))`, loads the `User`,
+  populates `HttpSession` (`username`, `userId`, `userEmail`, `userRole`), and
+  redirects to the role's dashboard.
+- Simple Explanation: `AuthService` validates the password and returns a JWT
+  string; the login controller sees it succeeded, saves the user's name and role
+  in the server session, and sends them to their dashboard.
+- Project Example: `AuthPageController.java` lines 258–283.
+
+Q74. How does `NotificationService.notifyNewAlert` decide whether to send an email?
+- Technical Answer: It always logs the alert via `logAlert(alert)`. Then it checks
+  `isMandatoryStockAlert` (`LOW_STOCK` or `OUT_OF_STOCK`). If it's a mandatory
+  stock alert OR `alert.notifications.email.enabled` is `true`, it calls
+  `sendEmailNotification(alert)`.
+- Simple Explanation: `LOW_STOCK` and `OUT_OF_STOCK` emails are always sent;
+  other alerts like `EXPIRY` only email if the config flag is enabled.
+- Project Example: `NotificationService.java` lines 46–58.
+
+Q75. Explain how `AlertService.evaluateStockAlert` handles stock recovery
+(e.g., after `stockIn`).
+- Technical Answer: When `stockIn` raises `stockQuantity` above `minStockLevel`
+  (default `10`), `alertValidationService.validateProductStock(product)` returns
+  `null`. `AlertService` enters the `else` branch and calls
+  `resolveAlertsForProduct(product.getId(), AlertType.LOW_STOCK)` and
+  `OUT_OF_STOCK`, setting status to `RESOLVED` and `resolvedDate = LocalDateTime.now()`.
+- Simple Explanation: As soon as new stock arrives and brings quantity back to a
+  safe level, the system automatically marks old low-stock alerts as `RESOLVED`.
+- Project Example: `AlertService.java` lines 102–106.
+
+Q76. How does `StockAlertScheduler` run every 4 hours, and what is `initialDelay`?
+- Technical Answer: `InventraAuthApplication` (and `StockAlertScheduler`) have
+  `@EnableScheduling`. `checkStockLevelsEveryFourHours()` is annotated with
+  `@Scheduled(fixedDelay = 14400000, initialDelay = 300000)`. After boot,
+  Spring waits 5 minutes (`300,000` ms) before the first run, then waits 4 hours
+  (`14,400,000` ms) after each run completes.
+- Simple Explanation: Five minutes after startup, and every 4 hours after that,
+  a background timer scans all products and emails a report if any are low or out of stock.
+- Project Example: `StockAlertScheduler.java` line 59.
+
+Q77. Why does `StockAlertScheduler` check `alertRepository.existsByProductIdAndAlertTypeAndStatus`?
+- Technical Answer: To ensure idempotency across 4-hour cycles—so if a product
+  stays out of stock for 12 hours, the system does not insert 3 duplicate `ACTIVE`
+  `Alert` rows in the database.
+- Simple Explanation: It checks if an active alert already exists so it doesn't
+  create duplicate alert records every 4 hours for the same product.
+- Project Example: `StockAlertScheduler.java` lines 123–126 and 153–156.
+
+Q78. How does `ProfileRestController.updateProfile` prevent a user from changing
+their password without knowing the old one, or stealing someone else's email?
+- Technical Answer: If `newPassword` is non-empty, it requires `currentPassword`
+  and verifies it via `passwordEncoder.matches(currentPassword, user.getPassword())`.
+  For `username` or `email` changes, it queries `userRepository` and confirms
+  no other user ID owns that username/email, updating `session.setAttribute("username", ...)`
+  if the username changed.
+- Simple Explanation: You must enter your current password to set a new one, and
+  you can't take another user's username or email.
+- Project Example: `ProfileRestController.java` lines 104–140.
+
+Q79. What does `AuthPageController.dashboardPage` (`GET /dashboard`) do?
+- Technical Answer: It acts as a unified role router: checks if `session.getAttribute("username")`
+  exists in `userRepository`; if invalid/missing, redirects to `/`; otherwise
+  redirects to `/admin/dashboard`, `/manager/dashboard`, or `/staff/dashboard`
+  based on `session.getAttribute("userRole")`.
+- Simple Explanation: Visiting `/dashboard` automatically sends you to the right
+  home page for your role (or back to login if you're not logged in).
+- Project Example: `AuthPageController.java` lines 52–59 and 97–108.
+
+Q80. Explain how `DashboardService.getSalesOverview()` groups transactions by month.
+- Technical Answer: It determines `Year.now().getValue()`, initializes an
+  `EnumMap<Month, BigDecimal>` with `ZERO` for all 12 months, loops through
+  `transactionRepository.findAll()` matching the current year, sums `amount` per
+  `Month`, and converts each month into a `SalesPointDto(shortMonthName, total)`.
+- Simple Explanation: It adds up transaction amounts for each month (Jan–Dec)
+  of the current year so the dashboard can draw a 12-month sales chart.
+- Project Example: `DashboardService.java` lines 60–89.
+
+--------------------------------------------------------------------------------
+CATEGORY 9: SECURITY, PERFORMANCE & SCALING (Questions 81 to 90)
+--------------------------------------------------------------------------------
+
+Q81. Why is `SecurityConfig` currently configured with `anyRequest().permitAll()`,
+and what is the security risk?
+- Technical Answer: During development/testing, `SecurityConfig` disabled CSRF,
+  HTTP Basic, and Form Login and permitted all requests (`JWTFilter`'s
+  `@Component` was also commented out). While `/admin/**`, `/manager/**`, and
+  `/staff/**` check `HttpSession` manually, REST endpoints like `/api/products/**`,
+  `/api/stock/**`, `/api/suppliers/**`, and `/api/alerts/**` have no auth check,
+  allowing unauthenticated API calls.
+- Simple Explanation: Security filters were relaxed for easy testing, so web
+  pages check your login session, but raw `/api/*` endpoints are currently open.
+- Project Example: `SecurityConfig.java` lines 23–30 and `JWTFilter.java` line 12.
+
+Q82. How does `JWTUtility` sign and validate tokens?
+- Technical Answer: It reads `jwt.secret` and `jwt.expiration` (`86400000` ms =
+  24h), derives an HMAC-SHA `SecretKey` via `Keys.hmacShaKeyFor(secret.getBytes(UTF_8))`,
+  builds signed JWS tokens with `sub` (email), `iat`, and `exp`, and verifies
+  signatures/expiration using `Jwts.parser().verifyWith(getSigningKey()).build().parseSignedClaims(token)`.
+- Simple Explanation: It uses a secret key to stamp tokens with an expiration
+  time so nobody can fake a token without knowing `jwt.secret`.
+- Project Example: `JWTUtility.java` lines 26–89.
+
+Q83. How does Inventra protect against SQL Injection?
+- Technical Answer: All database operations use Spring Data JPA derived queries,
+  bound JPQL `@Param` queries, or JPA Criteria `Specification` predicates—never
+  raw SQL string concatenation. Hibernate compiles these to parameterized
+  JDBC `PreparedStatement`s.
+- Simple Explanation: User input is never glued directly into SQL strings;
+  Hibernate passes inputs safely as parameters.
+- Project Example: `AlertRepository.java` lines 44–54 (`@Param`),
+  `TransactionFilteringService.java` lines 25–49.
+
+Q84. What happens to `JWTFilter` if we uncomment `@Component`, and what is still
+missing inside `JWTFilter`?
+- Technical Answer: Uncommenting `@Component` registers `JWTFilter` in the
+  servlet filter chain, which currently extracts the `Bearer` token and calls
+  `jwtUtility.extractUsername(token)`, **but lines 29–31 have an empty `if (email != null)` block!**
+  It does not load `UserDetails`/roles or set `SecurityContextHolder.getContext().setAuthentication(...)`,
+  nor does it reject invalid tokens.
+- Simple Explanation: Even if we turn `JWTFilter` back on, we also need to
+  finish its empty `if` block so Spring Security knows who the user is and what
+  role they have.
+- Project Example: `JWTFilter.java` lines 25–32.
+
+Q85. What happens if `server.error.include-stacktrace=always` stays enabled in
+production?
+- Technical Answer: Any unhandled exception returns full Java class names,
+  method names, line numbers, and library versions in HTTP error responses,
+  aiding attackers in fingerprinting the stack. In production it must be `never`.
+- Simple Explanation: It prints internal Java error details directly to users,
+  which leaks information hackers shouldn't see.
+- Project Example: `application.properties` line 24.
+
+Q86. Identify a major database performance bottleneck in `DashboardService` and
+`AdminController`.
+- Technical Answer: Both call `findAll()` on `products` and `transactions` and
+  aggregate in Java streams (`totalInventoryValue`, `totalRevenue`, monthly sales,
+  category counts). At 100k+ rows, this transfers huge result sets over JDBC and
+  consumes large JVM heap.
+- Simple Explanation: Instead of asking MySQL to `SUM` or `COUNT` directly, the
+  code currently downloads every row into Java and adds them up in a loop.
+- Project Example: `DashboardService.java` lines 52–55, 68–80, 94–101;
+  `AdminController.java` lines 100–106.
+
+Q87. Why can synchronous `EmailService` calls inside `ProductService.stockOut`
+hurt API latency and DB connection pool utilization?
+- Technical Answer: `stockOut` is `@Transactional`, so HikariCP holds a MySQL
+  connection until the method returns. Calling `AlertService` -> `NotificationService`
+  -> `EmailService.sendSimpleMessage` opens an external SMTP handshake to Gmail
+  for every verified user *before* the transaction commits, stalling both the
+  HTTP worker thread and the DB connection.
+- Simple Explanation: Waiting for Gmail to send multiple emails while holding a
+  database connection open slows down the Stock-Out button for the user.
+- Fix: Publish an event handled by `@TransactionalEventListener(phase = AFTER_COMMIT)`
+  + `@Async`.
+
+Q88. What happens if you deploy two instances of Inventra behind a load balancer?
+- Technical Answer: Two problems occur: (1) `HttpSession` is stored in-memory
+  per Tomcat instance unless sticky sessions or Spring Session + Redis are used,
+  and (2) `StockAlertScheduler` will fire on *both* instances every 4 hours,
+  sending duplicate emails unless coordinated with ShedLock or Quartz clustering.
+- Simple Explanation: Users might get logged out between servers, and both
+  servers would run the 4-hour email job at the same time.
+- Project Example: `StockAlertScheduler.java` (`@Scheduled`) and `AuthPageController` (`HttpSession`).
+
+Q89. How does `spring.task.scheduling.pool.size=2` affect scheduled tasks?
+- Technical Answer: By default Spring creates a single-threaded scheduler.
+  Setting pool size to `2` in `application.properties` allows up to 2 `@Scheduled`
+  tasks to run concurrently without blocking each other.
+- Simple Explanation: It gives Spring two background worker threads for
+  scheduled jobs instead of one.
+- Project Example: `application.properties` line 34.
+
+Q90. How would you add caching cleanly to improve dashboard read performance?
+- Technical Answer: Enable `@EnableCaching` with Caffeine (single node) or Redis
+  (multi-node), annotate `DashboardService.getSummary()` / `getProductDistribution()`
+  with `@Cacheable("dashboardSummary")`, and annotate `ProductService` /
+  `TransactionService` mutating methods with `@CacheEvict(allEntries = true)`.
+- Simple Explanation: Save dashboard totals in memory for fast reads, and clear
+  the cache whenever a product or stock transaction changes.
+- Project Example: `DashboardService.java` lines 48–109.
+
+--------------------------------------------------------------------------------
+CATEGORY 10: CHALLENGES, TRADE-OFFS & ADVANCED QUESTIONS (Questions 91 to 100)
+--------------------------------------------------------------------------------
+
+Q91. Why does `Product` keep both `unitPrice`/`legacyPrice` and `stockQuantity`/`legacyQuantity`?
+- Technical Answer: Some existing MySQL deployments had `NOT NULL` columns named
+  `price` and `quantity`, while refactored code used `unit_price` and
+  `stock_quantity`. `Product` maps both pairs and synchronizes them in getters/
+  setters and `@PrePersist`/`@PreUpdate` callbacks.
+- Simple Explanation: Older database tables used `price` and `quantity`, while
+  newer code used `unit_price` and `stock_quantity`, so the entity updates both
+  automatically to prevent SQL errors.
+- Project Example: `Product.java` lines 31–40 and 60–107.
+
+Q92. Why does `DataInitializerService` reset stock >= 200 on every startup, and
+what trade-off does that create?
+- Technical Answer: It guarantees a clean, healthy demo inventory (`110+`
+  products, stock >= 200, threshold = 10) for evaluators starting the app. The
+  trade-off is that it overwrites intentional low-stock test states or real
+  inventory deductions if the server restarts.
+- Simple Explanation: It ensures the demo always boots with plenty of stock,
+  but it wipes out low-stock test scenarios on restart.
+- Project Example: `DataInitializerService.java` lines 171–191.
+
+Q93. Notice the difference between `AlertValidationService` (`quantity <= threshold`)
+and `StockAlertScheduler` (`stockQuantity < 10`). How should this be resolved?
+- Technical Answer: `AlertValidationService` uses `product.getMinimumStockThreshold()`
+  (default 10) with `<=`, while `StockAlertScheduler` hardcodes `< 10`. A
+  product with `stockQuantity = 10` triggers `LOW_STOCK` on real-time stock-out
+  but not during the 4-hour scan. Unifying `StockAlertScheduler` to call
+  `AlertValidationService` fixes this drift.
+- Simple Explanation: Real-time checks alert at `<= 10` (or the product's
+  custom threshold), while the 4-hour job checks `< 10`. They should share one rule.
+- Project Example: `AlertValidationService.java` line 51 vs `StockAlertScheduler.java` line 85.
+
+Q94. Why is `ReportService.getReportById` currently returning a `"DUMMY"` report?
+- Technical Answer: Generated `ReportDto` objects are built on the fly in
+  memory (`ReportService.generateReport`) and aren't persisted to a `reports`
+  table or cache yet. Thus `getReportById(reportId)` is a placeholder stub.
+  Fixing it requires either saving reports in MySQL/Redis or accepting
+  `reportType` + filters directly in the `/export` endpoint.
+- Simple Explanation: Reports aren't saved in the database yet, so looking up a
+  past report by ID returns a placeholder object.
+- Project Example: `ReportService.java` lines 17–22.
+
+Q95. How could `Transaction.transactionId` (`"TXN-STOCK-" + System.currentTimeMillis()`)
+collide, and how would you fix it?
+- Technical Answer: Because `transactions.transaction_id` has a `UNIQUE`
+  constraint, two transactions created in the same millisecond (e.g., concurrent
+  requests or fast loops like `init-sample`, which had to add `+ 1`, `+ 2`, `+ 3`)
+  will collide with a `DataIntegrityViolationException`. Using `UUID.randomUUID()`
+  or a sequence fixes it.
+- Simple Explanation: Using the current millisecond as an ID fails if two
+  transactions happen in the same 1/1000th of a second.
+- Project Example: `Transaction.java` line 79 and `TransactionRestController.java`
+  lines 184–214.
+
+Q96. Why did `AuthService.verifyOtp` choose to DELETE the unverified user on a
+single wrong OTP attempt? What is the UX/security trade-off?
+- Technical Answer: Deleting the row prevents stale unverified rows from piling
+  up and blocking future signups with that username/email. The trade-off is
+  harsh UX—one typo forces full re-registration—and could allow someone to
+  delete another person's pending registration by guessing an OTP on their email.
+  A better design keeps an attempt counter (`max 3–5 attempts`) + TTL expiration.
+- Simple Explanation: One typo wipes the signup so they have to start over; a
+  3-attempt limit with a 10-minute timer would be friendlier and safer.
+- Project Example: `AuthService.java` lines 161–167.
+
+Q97. Why does `StockController` fall back to `"System"` when `session.getAttribute("username")`
+is null instead of returning `401 Unauthorized`?
+- Technical Answer: To allow standalone API testing (like `curl`, Postman, or
+  `/test-stock`) without an active browser session cookie. In production,
+  unauthenticated stock mutations should return `401 Unauthorized` so every
+  `Transaction.performedByUser` reflects an authenticated human user.
+- Simple Explanation: It defaults to `"System"` so API tests work without
+  logging in, which we would lock down to `401` in production.
+- Project Example: `StockController.java` lines 51–54 and 86–89.
+
+Q98. Explain the difference between `ProductService.addProduct` vs `ProductService.stockIn`
+regarding `Transaction` logging.
+- Technical Answer: `stockIn` (and `stockOut`) logs a `Transaction` (`STOCK_IN` /
+  `STOCK_OUT`) and evaluates alerts. `addProduct` and `updateProduct` save the
+  product and evaluate alerts, **but do not create an initial `STOCK_IN` or
+  adjustment `Transaction`**. Adding an adjustment transaction on `stockQuantity`
+  edits would make the audit ledger 100% complete.
+- Simple Explanation: Adding or removing stock records a transaction row,
+  whereas editing a product's quantity directly on the Edit Product form updates
+  the number without a transaction history entry.
+- Project Example: `ProductService.java` lines 40–85 vs 95–160.
+
+Q99. What happens when `ProductService.deleteProduct(id)` is called on a product
+that already has `Transaction` history?
+- Technical Answer: Because `Transaction.product` uses `ConstraintMode.NO_CONSTRAINT`,
+  MySQL won't block the `DELETE` with an FK constraint error, **but** subsequent
+  reads of old `Transaction` records calling `transaction.getProduct().getName()`
+  would hit `EntityNotFoundException` (`LAZY` proxy missing target). Soft-deleting
+  (`status = "INACTIVE"`) is safer than hard `deleteById`.
+- Simple Explanation: Hard-deleting a product leaves old transaction rows
+  pointing to a missing product ID; marking it `INACTIVE` preserves history.
+- Project Example: `Transaction.java` line 34 and `ProductService.java` (`deleteById`).
+
+Q100. If you had 1 week to make Inventra enterprise production-ready, what are
+your top 5 priorities?
+- Technical Answer:
+  1. Enable `SecurityFilterChain` RBAC + complete `JWTFilter` `SecurityContextHolder`
+     integration and remove open `@CrossOrigin("*")`.
+  2. Externalize all secrets (`application.properties`, `.bat`/`.sh` scripts)
+     and rotate exposed credentials.
+  3. Add `@Version` optimistic locking on `Product` and move email sending to
+     `@Async` + `@TransactionalEventListener(AFTER_COMMIT)`.
+  4. Replace `ddl-auto=update` with Flyway migrations, fix `AlertRepository`
+     `@Param("status")`, and guard `DataInitializerService` behind a dev profile.
+  5. Add JUnit/Mockito + `MockMvc` + Testcontainers test suite and replace
+     `findAll()` stream aggregations with SQL `SUM`/`GROUP BY` queries.
+- Simple Explanation: Lock down API security, hide passwords in env vars,
+  handle concurrent stock edits + async emails, use proper DB migrations, and
+  add automated tests.
+
+================================================================================
+22. ADVANCED SENIOR / ARCHITECT INTERVIEW QUESTIONS
+================================================================================
+
+1. "Why did you design it with both `HttpSession` and `JWTUtility`?"
+   - Honest Answer: `AuthPageController` was built as a server-rendered Thymeleaf
+     web app where `HttpSession` naturally drives browser redirects across
+     `/admin`, `/manager`, and `/staff`. `JWTUtility` and `JWTFilter` were added
+     to support stateless REST clients (`Bearer` tokens), with `AuthService.authenticateByEmail`
+     returning a JWT string. However, `JWTFilter` was disabled during rapid
+     feature iteration. In production, I would separate web session auth from
+     stateless API JWT auth cleanly—or use HTTP-only signed JWT cookies via a
+     completed `OncePerRequestFilter`—so one unified `SecurityContext` governs both.
+
+2. "What if Gmail SMTP (`smtp.gmail.com`) goes down or rate-limits your app?"
+   - Current Behavior: `AuthService` and `StockAlertScheduler` wrap mail calls in
+     `try/catch`, so the app does not crash—in-app `Alert` DB records are still
+     created and OTPs are logged to console.
+   - Production Redesign: Decouple via an outbox table or RabbitMQ/Kafka queue
+     with exponential-backoff retries, switch from consumer Gmail SMTP (500/day
+     limit) to transactional email APIs (AWS SES / SendGrid), and never print
+     OTPs to stdout in production.
+
+3. "What if an API fails halfway through `ProductService.stockOut`?"
+   - Current Behavior: Because `ProductService.stockOut` is `@Transactional`,
+     any unchecked exception (e.g., validation failure or MySQL error during
+     `logStockTransaction`) rolls back the `products.stock_quantity` update.
+     Note one subtle risk: `NotificationService.sendEmailNotification` catches
+     its own exceptions, and if it *succeeded* before a later DB failure rolled
+     back, an email could be sent for a rolled-back stock change! Moving email
+     dispatch to `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)`
+     fixes that.
+
+4. "How do you handle concurrency if 50 staff members reduce stock for the same SKU at once?"
+   - Honest Answer: Right now, `ProductService.stockOut` reads `currentQuantity`
+     in Java and saves `currentQuantity - quantity` without locking, which is
+     vulnerable to lost updates under simultaneous requests.
+   - Fix: Either add `@Version private Long version;` on `Product` (optimistic
+     locking with retry on `OptimisticLockException`), use `@Lock(LockModeType.PESSIMISTIC_WRITE)`
+     on `ProductRepository.findById`, or run an atomic conditional update:
+     `UPDATE products SET stock_quantity = stock_quantity - :qty WHERE id = :id AND stock_quantity >= :qty`.
+
+5. "How do you prevent duplicate requests (e.g., user double-clicks 'Reduce Stock')?"
+   - Current Behavior: Each POST creates a new deduction and a new `Transaction`.
+   - Fix: Implement client-side button disabling + an `Idempotency-Key` HTTP
+     header stored in Redis or a unique DB column (`idempotency_key`) on
+     `transactions` with a short TTL, returning the cached response for retries.
+
+6. "How would you handle 10,000 simultaneous users?"
+   - Bottlenecks & Fixes:
+     (a) Replace `findAll().stream()` aggregations in `DashboardService` and
+         controllers with SQL `SUM`/`GROUP BY` queries + Redis caching.
+     (b) Move `HttpSession` into Redis (`spring-session-data-redis`) or switch
+         to stateless JWTs so multiple app replicas behind Nginx/ALB can scale
+         horizontally.
+     (c) Add ShedLock around `StockAlertScheduler` so only 1 replica executes
+         the 4-hour scan.
+     (d) Tune HikariCP pool size (`maximum-pool-size`) and MySQL read replicas
+         for analytics/reporting queries.
+     (e) Offload CSV/PDF exports and SMTP notifications to `@Async` worker
+         pools / message queues.
+
+7. "How would you reduce latency across dashboards and stock updates?"
+   - Measure first (add Spring Boot Actuator + Micrometer + Hibernate statistics).
+   - Eliminate `findAll()` N+1 / full-table scans in `DashboardService`,
+     `AnalyticsService`, `AdminController`, and `ProfileRestController`.
+   - Add composite indexes on `alerts(status, severity, created_date)` and
+     `transactions(transaction_date, transaction_type)`.
+   - Make SMTP emails asynchronous (`@Async`) after transaction commit.
+
+8. "How would you reduce hosting and operational cost?"
+   - Use aggregate SQL queries + caching so MySQL doesn't need high CPU/IOPS for
+     dashboard refreshes; use a small `jre-alpine` Docker image (~200 MB vs full
+     JDK); compress HTTP responses (`server.compression.enabled=true`); and
+     archive old `transactions` / `RESOLVED` `alerts` partitions periodically.
+
+9. "How would you replace OpenPDF or MySQL if requirements changed?"
+   - OpenPDF is isolated behind `ExportService`—replacing it with Apache PDFBox
+     or JasperReports only changes `ExportService.exportToPdf`, leaving
+     `ReportController` untouched.
+   - MySQL is abstracted by Spring Data JPA—switching to PostgreSQL mostly
+     requires swapping `mysql-connector-j` for `postgresql` in `pom.xml`,
+     updating `spring.datasource.url`, and adapting native MySQL scripts
+     (`migration-transaction.sql`).
+
+10. "What would you redesign from scratch if rebuilding Inventra today?"
+    - (1) Enforce Spring Security RBAC + JWT/session properly from day 1 instead of
+      `permitAll()`; (2) Use Flyway migrations instead of `ddl-auto=update` +
+      legacy sync columns; (3) Emit domain events (`StockChangedEvent`) after
+      commit to decouple `ProductService` from `AlertService`/SMTP; (4) Keep
+      `DataInitializerService` dev-only (`@Profile("dev")`).
+
+================================================================================
+23. PROJECT CHALLENGES & SAMPLE STAR ANSWERS
+================================================================================
+
+NOTE: The following are realistic sample STAR answers grounded directly in the
+challenges visible in this codebase. Adapt the personal "I" details to reflect
+your actual contributions.
+
+Challenge 1: Supporting Legacy Database Schemas Without Breaking Existing Data
+-----------------------------------------------------------------------------
+- Situation: The database evolved from earlier auth/sales tables where
+  `products` used `price` and `quantity`, and `transactions` lacked stock
+  movement columns (`product_id`, `transaction_type`, `performed_by_user`).
+- Task: Ensure the refactored inventory and reporting services work cleanly
+  without breaking existing database rows or failing `NOT NULL` constraints.
+- Action: In `Product.java`, mapped both `unitPrice`/`legacyPrice` and
+  `stockQuantity`/`legacyQuantity` and synchronized them via `@PrePersist`,
+  `@PreUpdate`, and setters. In `Transaction.java`, added `@PrePersist` and
+  `@PostLoad` fallbacks, used `ConstraintMode.NO_CONSTRAINT` on `product_id`,
+  and created `migration-transaction.sql` with `COALESCE` backfills.
+- Result: Existing deployments migrate smoothly while new code cleanly uses
+  `unitPrice`, `stockQuantity`, and full `STOCK_IN`/`STOCK_OUT` audit fields.
+
+Challenge 2: Preventing Alert Fatigue & Duplicate Notifications
+---------------------------------------------------------------
+- Situation: Both real-time stock updates and a 4-hour scheduler monitor stock,
+  which could easily insert duplicate alert rows and spam emails every cycle.
+- Task: Guarantee at most one active alert per product/type while still auto-
+  closing alerts once stock is replenished.
+- Action: Implemented `existsByProductIdAndAlertTypeAndStatus(..., ACTIVE)`
+  deduplication in `AlertService` and `StockAlertScheduler`, plus automatic
+  `resolveAlertsForProduct(...)` calls when `AlertValidationService` returns
+  no stock or expiry issue.
+- Result: Active alerts stay clean and deduplicated, and resolved alerts record
+  `resolvedDate` automatically upon restocking.
+
+Challenge 3: Multi-Role Access & Tailored Alert Communication
+-------------------------------------------------------------
+- Situation: Admins, Managers, and Staff have different responsibilities
+  (approving budget vs. reordering vs. halting item dispatch) and different UIs.
+- Task: Route each role to the right portal after login and make alert emails
+  actionable per role.
+- Action: Implemented role-based redirects in `AuthPageController`, role checks
+  in `AdminController`/`ManagerController`/`StaffController`, and role-grouped
+  recipient mapping (`getVerifiedRecipientsByRole()`) in `NotificationService`
+  and `StockAlertScheduler` with custom role action text.
+- Result: Verified users receive role-relevant dashboards and clear, specific
+  restocking instructions in alert emails.
+
+Challenge 4: Securing Account Creation with Email Verification
+-------------------------------------------------------------
+- Situation: Anyone registering an account could otherwise pick an arbitrary
+  email or log in without owning it, breaking alert email reliability.
+- Task: Verify `@gmail.com` ownership before allowing login or alert delivery.
+- Action: Built a 2-step OTP workflow in `AuthPageController` and `AuthService`
+  with BCrypt password hashing (`BCryptPasswordEncoder`), unverified login
+  interception (auto-resending OTP), and UUID password reset tokens.
+- Result: Only verified accounts can authenticate and receive system stock alerts.
+
+Challenge 5: Dynamic Multi-Filter Transaction Reporting & In-Memory Exports
+--------------------------------------------------------------------------
+- Situation: Admins and managers needed to filter transaction history by any
+  combination of product, type, user, quantity, and date range, and export
+  reports as CSV/PDF without leaving temp files on disk.
+- Task: Build flexible filtering and clean file downloads.
+- Action: Enabled `JpaSpecificationExecutor` in `TransactionRepository`, built
+  dynamic Criteria predicates in `TransactionFilteringService`, and implemented
+  in-memory `ExportService` using Apache Commons CSV and OpenPDF.
+- Result: Users can query arbitrary filter combinations with pagination and
+  download CSV/PDF reports directly over HTTP.
+
+================================================================================
+24. HOW TO EXPLAIN THE PROJECT IN AN INTERVIEW (SCRIPTS)
+================================================================================
+
+Script A: 2-Minute Answer
+-------------------------
+"Inventra is a full-stack Inventory Management and Stock Alert System I worked
+on using Java, Spring Boot 3.5, Spring Data JPA, MySQL, and Thymeleaf with
+Chart.js. The problem it solves is manual inventory errors, missing audit trails,
+and late detection of low or expired stock.
+
+It supports three roles—Admin, Manager, and Staff. Users register with `@gmail.com`
+OTP email verification, passwords are hashed with BCrypt, and login routes them
+to their role-specific dashboard. Inside the app, products and suppliers are
+managed with SKU uniqueness and minimum stock thresholds. Whenever staff record
+a Stock-In or Stock-Out action, `ProductService` runs inside a `@Transactional`
+block: it validates stock limits, updates `products`, writes an audit entry to
+`transactions`, and calls `AlertService` to create or auto-resolve `LOW_STOCK`,
+`OUT_OF_STOCK`, or `EXPIRY` alerts.
+
+On top of real-time checks, a `@Scheduled` background job (`StockAlertScheduler`)
+scans inventory every 4 hours and emails verified Admin, Manager, and Staff
+users with role-specific action steps via Gmail SMTP. Admins and managers can
+also view Chart.js analytics and download CSV or PDF reports via Commons CSV
+and OpenPDF. Looking critically at the code, key next steps for production would
+be enabling `JWTFilter` + Spring Security RBAC on all `/api/*` endpoints,
+externalizing config secrets, and adding JPA locking for concurrent stock updates."
+
+Script B: 5-Minute Comprehensive Answer
+---------------------------------------
+(Deliver Script A, then expand on 3 concrete engineering details):
+1. Architecture & Code Organization: Explain the 3-tier layout (MVC + REST
+   controllers -> Core/Validation/Filtering/Notification/Export services ->
+   5 JPA repositories -> MySQL) and why separating `ProductValidationService` /
+   `TransactionFilteringService` (`Specification`) keeps services maintainable.
+2. Database & Legacy Compatibility: Explain the 5 entities (`User`, `Product`,
+   `Supplier`, `Transaction`, `Alert`), `@PrePersist`/`@PreUpdate` legacy sync
+   in `Product`, `ConstraintMode.NO_CONSTRAINT` + `migration-transaction.sql`,
+   and deduplication of `ACTIVE` alerts.
+3. Trade-offs & Production Hardening: Discuss synchronous SMTP inside
+   `@Transactional`, `findAll()` stream aggregations vs SQL `SUM`/`GROUP BY`,
+   `SecurityConfig` `permitAll()` currently used for dev, and how you'd harden
+   it with `OncePerRequestFilter`, `@Async` events, Flyway, and `@Version`.
+
+Script C: Whiteboard Explanation Guide
+--------------------------------------
+Draw 4 vertical boxes left-to-right:
+1. [Browser: Thymeleaf + Chart.js + Fetch]
+2. [Controllers: Auth/Admin/Manager/Staff + /api/* REST]
+3. [Services: Auth, Product, Transaction, Alert, Export, Scheduler(4h)]
+4. [MySQL: users, suppliers, products, transactions, alerts] + external [Gmail SMTP]
+Trace two arrows during your talk:
+- Arrow 1 (Sync Flow): `POST /api/stock/reduce` -> `ProductService.stockOut (@Transactional)` -> `products` + `transactions` + `alerts` -> `NotificationService` -> Gmail.
+- Arrow 2 (Async/Scheduled Flow): `StockAlertScheduler (4h)` -> reads `products` & `alerts` -> sends role-based report email.
+
+Script D: HR / Non-Technical Explanation
+----------------------------------------
+"Inventra is a web application that helps a company track all the products in
+its warehouse. Different team members get different screens—Staff record items
+coming in or going out, Managers oversee suppliers and reports, and Admins
+manage the whole system. The best feature is automation: every time stock drops
+low, runs out, or nears its expiry date, Inventra automatically records an alert
+and sends an email to the team so they can reorder before losing sales."
+
+================================================================================
+25. LEARNING ROADMAP BASED ON THIS CODEBASE
+================================================================================
+
+1. Beginner Java & OOP Fundamentals
+   - Learn: Classes, Enums (`AlertType`, `Severity`, `TransactionType`),
+     Collections (`List`, `Map`, `EnumMap`), Streams, `BigDecimal`, `LocalDateTime`.
+   - Why: Used in every entity and service (`Product`, `DashboardService`).
+   - Exercise: Rewrite `AnalyticsService` stock-value calculation using
+     `BigDecimal` instead of `longValue()`.
+
+2. Spring Core & Dependency Injection
+   - Learn: `@SpringBootApplication`, `@Service`, `@Controller`, `@RestController`,
+     `@Autowired` vs constructor injection (`DashboardService`), `@Value`.
+   - Project Files: `InventraAuthApplication.java`, `DashboardService.java`.
+   - Exercise: Refactor field-injected services (`@Autowired`) to constructor
+     injection so they are easier to unit test.
+
+3. Spring MVC, Thymeleaf & REST APIs
+   - Learn: `@GetMapping`/`@PostMapping`/`@PutMapping`/`@DeleteMapping`,
+     `@RequestParam`, `@PathVariable`, `@RequestBody`, `ResponseEntity`,
+     `RedirectAttributes`, `HttpSession`, Thymeleaf attributes.
+   - Project Files: `AuthPageController.java`, `ProductController.java`.
+   - Exercise: Add a `@RestControllerAdvice` class returning standardized error JSON.
+
+4. Databases, SQL & Spring Data JPA / Hibernate
+   - Learn: Primary/Foreign keys, ACID transactions, `@Entity`, `@ManyToOne`,
+     `FetchType.LAZY`, `@PrePersist`/`@PreUpdate`, `JpaRepository`, `@Query` JPQL,
+     `Pageable`, `JpaSpecificationExecutor` (`Specification`).
+   - Project Files: `Product.java`, `Transaction.java`, `AlertRepository.java`,
+     `TransactionFilteringService.java`.
+   - Exercise: Fix `@Param("status")` in `AlertRepository` and replace
+     `DashboardService.getSummary()`'s `findAll()` with a JPQL `SUM` query.
+
+5. Spring Security, Hashing & JWT
+   - Learn: `BCryptPasswordEncoder`, `SecurityFilterChain`, `OncePerRequestFilter`,
+     `SecurityContextHolder`, `HttpSession` vs stateless JWT (`JJWT`), CORS, CSRF.
+   - Project Files: `SecurityConfig.java`, `JWTFilter.java`, `JWTUtility.java`.
+   - Exercise: Complete `JWTFilter` to authenticate `Bearer` tokens and protect
+     `/api/products/**` in `SecurityConfig`.
+
+6. Background Scheduling, SMTP Email & File Exports
+   - Learn: `@EnableScheduling`, `@Scheduled(fixedDelay=...)`, `JavaMailSender`,
+     `@Async`, Apache Commons CSV, OpenPDF `ByteArrayOutputStream`.
+   - Project Files: `StockAlertScheduler.java`, `EmailService.java`, `ExportService.java`.
+   - Exercise: Unify `StockAlertScheduler` to call `AlertValidationService`.
+
+7. Testing, Concurrency & Deployment
+   - Learn: JUnit 5, Mockito, `MockMvc`, `@Version` optimistic locking,
+     Flyway migrations, Docker, GitHub Actions, environment variables.
+   - Project Files: `InventraAuthApplicationTests.java`, `pom.xml`.
+   - Exercise: Write unit tests for `ProductService.stockIn`/`stockOut` and add
+     a `Dockerfile` + `docker-compose.yml` for App + MySQL.
+
+================================================================================
+26. TECHNICAL VOCABULARY GLOSSARY
+================================================================================
+
+- ACID: Atomicity, Consistency, Isolation, Durability—database transaction
+  guarantees (`@Transactional`).
+- BCrypt: Adaptive password hashing algorithm with automatic random salting.
+- CommandLineRunner: Spring Boot interface executed automatically right after
+  the application context starts (`DataInitializerService`).
+- CORS (Cross-Origin Resource Sharing): Browser mechanism controlling whether
+  a frontend on origin A can call an API on origin B (`@CrossOrigin`).
+- DTO (Data Transfer Object): Plain Java object shaping API inputs/outputs
+  separately from database entities (`AlertResponse`, `DashboardSummaryDto`).
+- Fat JAR (Uber JAR): Self-contained executable JAR packaged by Spring Boot
+  containing app classes + embedded Tomcat + all dependency libraries.
+- HikariCP: High-performance JDBC connection pool bundled in Spring Boot.
+- HttpSession: Server-side per-user session state tracked via session cookie
+  (`JSESSIONID`).
+- JPQL (Jakarta Persistence Query Language): Object-oriented query language
+  targeting JPA entity classes/fields rather than raw SQL tables.
+- JWT (JSON Web Token): Compact, cryptographically signed token (`header.payload.signature`)
+  used for stateless authentication (`JWTUtility`).
+- Lazy Loading (`FetchType.LAZY`): Deferring loading of related entities until
+  accessed (`Transaction.product`).
+- ORM (Object-Relational Mapping): Mapping Java objects to SQL rows (Hibernate).
+- `@PrePersist` / `@PreUpdate` / `@PostLoad`: JPA entity lifecycle callbacks.
+- `@Scheduled(fixedDelay = ...)`: Spring scheduling annotation waiting a fixed
+  duration after the previous execution finishes before running again.
+- SKU (Stock Keeping Unit): Unique product inventory identifier (`SKU-00001`).
+- SMTP / STARTTLS: Simple Mail Transfer Protocol with TLS upgrade on port 587.
+- Specification (`JpaSpecificationExecutor`): Type-safe dynamic Criteria query
+  builder for multi-filter searches (`TransactionFilteringService`).
+
+================================================================================
+27. FINAL REVISION NOTES & ONE-PAGE INTERVIEW CHEAT SHEET
+================================================================================
+
++------------------------------------------------------------------------------+
+| INVENTRA (inventra-auth) — ONE-PAGE INTERVIEW CHEAT SHEET                    |
++------------------------------------------------------------------------------+
+| Stack: Java 17+ | Spring Boot 3.5.10 | Spring Data JPA / Hibernate 6.6 |     |
+|        MySQL 9.x (HikariCP) | Thymeleaf + Chart.js | BCrypt + JJWT 0.12.3 |  |
+|        JavaMailSender (Gmail SMTP) | Commons CSV 1.10 | OpenPDF 1.3.30       |
++------------------------------------------------------------------------------+
+| Architecture: Layered Monolith (Controller -> Service -> Repository -> DB)   |
+| Roles: ADMIN (/admin/*), MANAGER (/manager/*), STAFF (/staff/*)              |
+| Entities (5): User, Product, Supplier, Transaction, Alert                    |
++------------------------------------------------------------------------------+
+| Critical Flows:                                                              |
+| 1. Auth: /send-otp (@gmail.com, BCrypt, verified=false) -> /verify-otp       |
+|    (activates or deletes on wrong OTP) -> /do-login (JWT + HttpSession)      |
+| 2. Stock Move: StockController/ProductController -> ProductService.stockOut  |
+|    (@Transactional) -> Product qty update -> TransactionService ledger row   |
+|    -> AlertService.evaluateStockAlert (creates/resolves + emails)            |
+| 3. Scheduler: StockAlertScheduler (@Scheduled fixedDelay=4h, initial=5m)     |
+|    -> deduplicated ACTIVE alerts + role-tailored Gmail reports               |
+| 4. Reports: AnalyticsService + ChartService + RecommendationService ->       |
+|    ExportService (in-memory CSV / PDF byte[])                                |
++------------------------------------------------------------------------------+
+| Top Strengths to Highlight:                                                  |
+| - Clean separation of Validation, Filtering, Notification, and Export        |
+| - Transactional Stock-In/Out + automatic audit ledger + alert lifecycle      |
+| - Deduplicated ACTIVE alerts + auto-RESOLVED recovery                        |
+| - Dynamic JPA Specification transaction filtering & in-memory CSV/PDF        |
++------------------------------------------------------------------------------+
+| Honest Gaps & Fixes (Shows Senior Engineering Maturity):                     |
+| - SecurityConfig has permitAll() & JWTFilter disabled -> activate RBAC       |
+| - Secrets in application.properties -> move to env vars                      |
+| - DataInitializerService resets stock >=200 on boot -> dev-profile only      |
+| - No @Version/DB lock on stockOut -> add optimistic/pessimistic locking      |
+| - findAll() dashboard sums & sync SMTP -> SQL aggregates + @Async events     |
+| - AlertRepository @Param("alertStatus") mismatch -> fix to @Param("status")  |
++------------------------------------------------------------------------------+

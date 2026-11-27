@@ -1,0 +1,1657 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Suppliers - Inventra</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+        :root {
+            --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            --shadow-lg: 0 20px 40px rgba(0, 0, 0, 0.1);
+            --shadow-md: 0 10px 25px rgba(0, 0, 0, 0.08);
+            --shadow-sm: 0 5px 15px rgba(0, 0, 0, 0.05);
+            --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        body {
+            font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%);
+            background-attachment: fixed;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        header {
+            background: white;
+            padding: 20px 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-bottom: 30px;
+        }
+
+        .main-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header-title h1 {
+            color: #333;
+            font-size: 28px;
+            margin-bottom: 5px;
+        }
+
+        .header-title p {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .user-info {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .user-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .nav-menu {
+            background: white;
+            padding: 15px 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-bottom: 30px;
+            display: flex;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+
+        .nav-menu a {
+            text-decoration: none;
+            color: #333;
+            padding: 10px 15px;
+            border-radius: 5px;
+            transition: all 0.3s ease;
+            font-weight: 500;
+        }
+
+        .nav-menu a:hover {
+            background: #667eea;
+            color: white;
+            transform: translateY(-2px);
+        }
+
+        .nav-menu a.active {
+            background: #667eea;
+            color: white;
+        }
+
+        .header-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            color: #333;
+            font-size: 28px;
+        }
+
+        .header-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: var(--transition);
+            font-size: 14px;
+        }
+
+        .btn-primary {
+            background: var(--primary-gradient);
+            color: white;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .search-filter {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+
+        .search-box {
+            flex: 1;
+            min-width: 250px;
+            padding: 12px 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            transition: all 0.3s ease;
+        }
+
+        .search-box:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .filter-select {
+            padding: 12px 15px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            background: white;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .filter-select:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+
+        .stat-card {
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: var(--shadow-sm);
+            text-align: center;
+            transition: var(--transition);
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: var(--shadow-md);
+        }
+
+        .stat-number {
+            font-size: 32px;
+            font-weight: 700;
+            color: #667eea;
+            margin-bottom: 10px;
+        }
+
+        .stat-label {
+            color: #666;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .suppliers-container {
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        thead {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+        }
+
+        th {
+            padding: 20px;
+            text-align: left;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        td {
+            padding: 20px;
+            border-bottom: 1px solid #eee;
+            font-size: 14px;
+        }
+
+        tbody tr {
+            transition: var(--transition);
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        tbody tr:hover {
+            background: linear-gradient(90deg, rgba(102, 126, 234, 0.05) 0%, transparent 100%);
+            border-left: 4px solid var(--primary-gradient);
+        }
+
+        .supplier-name {
+            color: #333;
+            font-weight: 600;
+        }
+
+        .supplier-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: var(--primary-gradient);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            margin-right: 10px;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .status-active {
+            background: rgba(0, 194, 81, 0.1);
+            color: #00c251;
+        }
+
+        .status-inactive {
+            background: rgba(255, 56, 96, 0.1);
+            color: #ff3860;
+        }
+
+        .actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .action-btn {
+            padding: 8px 12px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 12px;
+            transition: var(--transition);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .action-btn-edit {
+            background: #667eea;
+            color: white;
+        }
+
+        .action-btn-edit:hover {
+            background: #5a68d8;
+        }
+
+        .action-btn-delete {
+            background: #ff3860;
+            color: white;
+        }
+
+        .action-btn-delete:hover {
+            background: #e6273f;
+        }
+
+        .action-btn-view {
+            background: #667eea;
+            color: white;
+        }
+
+        .action-btn-view:hover {
+            background: #5a68d8;
+        }
+
+        .pagination {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 10px;
+            padding: 20px;
+            background: #f8f9fa;
+        }
+
+        .page-btn {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background: white;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 13px;
+        }
+
+        .page-btn:hover {
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
+        }
+
+        .page-btn.active {
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #999;
+        }
+
+        .empty-state-icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+        }
+
+        footer {
+            text-align: center;
+            padding: 20px;
+            color: white;
+            margin-top: 30px;
+            font-size: 13px;
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 1000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            animation: fadeIn 0.3s ease-out;
+        }
+
+        .modal.active {
+            display: flex !important;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background-color: white;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            animation: slideUp 0.3s ease-out;
+            max-height: 90vh;
+            overflow-y: auto;
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .modal-header {
+            padding: 20px;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);
+        }
+
+        .modal-header h2 {
+            color: #333;
+            margin: 0;
+            font-size: 20px;
+        }
+
+        .close-btn {
+            background: none;
+            border: none;
+            font-size: 28px;
+            color: #666;
+            cursor: pointer;
+            transition: all 0.2s;
+            width: 30px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .close-btn:hover {
+            color: #333;
+            transform: scale(1.2);
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            font-family: inherit;
+            transition: all 0.3s ease;
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        form label {
+            display: block;
+            margin-bottom: 8px;
+            color: #666;
+            font-weight: 500;
+            font-size: 13px;
+        }
+
+        textarea.form-input {
+            resize: vertical;
+        }
+
+        .btn-secondary {
+            background: #f0f0f0;
+            color: #333;
+            border: 1px solid #ddd;
+        }
+
+        .btn-secondary:hover {
+            background: #e8e8e8;
+        }
+
+        #messageDiv {
+            display: none;
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 15px;
+            font-weight: 500;
+        }
+
+        @media (max-width: 768px) {
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .search-filter {
+                flex-direction: column;
+            }
+
+            .header-top {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+
+            table {
+                font-size: 12px;
+            }
+
+            th, td {
+                padding: 10px;
+            }
+
+            .actions {
+                flex-direction: column;
+                gap: 5px;
+            }
+        }
+
+        /* Profile Menu Styles */
+        .profile-menu {
+            position: absolute;
+            top: 60px;
+            right: 0;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            min-width: 280px;
+            display: none;
+            z-index: 1000;
+            animation: slideDown 0.3s ease-out;
+        }
+
+        .profile-menu.active {
+            display: block;
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .profile-header {
+            padding: 20px;
+            border-bottom: 1px solid #eee;
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            background: linear-gradient(135deg, #667eea15, #764ba215);
+        }
+
+        .profile-avatar-large {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 22px;
+        }
+
+        .profile-info h3 {
+            color: #333;
+            font-size: 16px;
+            margin-bottom: 3px;
+        }
+
+        .profile-info p {
+            color: #999;
+            font-size: 13px;
+        }
+
+        .profile-menu-item {
+            padding: 12px 20px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            color: #333;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .profile-menu-item:hover {
+            background: #f5f5f5;
+            color: #667eea;
+            padding-left: 25px;
+        }
+
+        .profile-menu-item-icon {
+            font-size: 18px;
+        }
+
+        .profile-menu-divider {
+            height: 1px;
+            background: #eee;
+            margin: 5px 0;
+        }
+
+        /* Modal Styles */
+        .modal {
+            display: none;
+            position: fixed;
+            z-index: 2000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.5);
+            animation: fadeIn 0.3s ease;
+        }
+
+        .modal.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+
+        .modal-content {
+            background-color: white;
+            margin: 50px auto;
+            padding: 30px;
+            border-radius: 15px;
+            width: 90%;
+            max-width: 500px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+            animation: slideUp 0.3s ease;
+        }
+
+        @keyframes slideUp {
+            from {
+                transform: translateY(50px);
+                opacity: 0;
+            }
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 25px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #eee;
+        }
+
+        .modal-header h2 {
+            color: #333;
+            font-size: 24px;
+        }
+
+        .close-btn {
+            font-size: 28px;
+            font-weight: bold;
+            color: #999;
+            cursor: pointer;
+            transition: color 0.3s ease;
+            background: none;
+            border: none;
+            padding: 0;
+            width: 30px;
+            height: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .close-btn:hover {
+            color: #333;
+        }
+
+        .profile-detail {
+            margin-bottom: 20px;
+        }
+
+        .profile-detail-label {
+            color: #999;
+            font-size: 12px;
+            font-weight: 600;
+            text-transform: uppercase;
+            margin-bottom: 5px;
+        }
+
+        .profile-detail-value {
+            color: #333;
+            font-size: 16px;
+            font-weight: 500;
+        }
+
+        .profile-avatar-modal {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 36px;
+            margin: 0 auto 20px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 500;
+            font-size: 14px;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: all 0.3s ease;
+            font-family: inherit;
+        }
+
+        .form-input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+
+        .btn-danger {
+            background: #ff3860;
+            color: white;
+        }
+
+        .btn-danger:hover {
+            background: #ff1744;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header class="main-header">
+            <div class="header-title">
+                <h1>🏢 Suppliers</h1>
+                <p th:text="${#authentication != null} ? ('Welcome back, ' + ${#authentication.principal.username}) : 'Welcome to Suppliers'"></p>
+            </div>
+            <div class="user-info" style="position: relative;">
+                <div class="user-avatar" onclick="toggleProfileMenu()" th:text="${user != null && user.email != null && user.email.length() > 0 ? user.email.substring(0,1).toUpperCase() : 'U'}"></div>
+                
+                <!-- Profile Dropdown Menu -->
+                <div class="profile-menu" id="profileMenu">
+                    <div class="profile-header">
+                        <div class="profile-avatar-large" id="profileAvatarLarge">
+                            <span th:if="${user != null && user.email != null && user.email.length() > 0}" th:text="${user.email.substring(0,1).toUpperCase()}"></span>
+                            <span th:unless="${user != null && user.email != null && user.email.length() > 0}">U</span>
+                        </div>
+                        <div class="profile-info">
+                            <h3 id="profileUsername" th:text="${user != null ? user.username : 'User'}">Username</h3>
+                            <p id="profileRole" th:text="${user != null ? user.role : 'Staff'}">Role</p>
+                        </div>
+                    </div>
+                    <div class="profile-menu-item" onclick="openProfileModal()">
+                        <span class="profile-menu-item-icon">👤</span>
+                        <span>View Profile</span>
+                    </div>
+                    <div class="profile-menu-item">
+                        <span class="profile-menu-item-icon">⚙️</span>
+                        <span>Settings</span>
+                    </div>
+                    <div class="profile-menu-item">
+                        <span class="profile-menu-item-icon">🔔</span>
+                        <span>Notifications</span>
+                    </div>
+                    <div class="profile-menu-divider"></div>
+                    <a href="javascript:void(0)" onclick="confirmLogout()" class="profile-menu-item" style="text-decoration: none;">
+                        <span class="profile-menu-item-icon">🚪</span>
+                        <span>Logout</span>
+                    </a>
+                </div>
+            </div>
+        </header>
+
+        <!-- Profile Modal -->
+        <div class="modal" id="profileModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>👤 Profile Details</h2>
+                    <button class="close-btn" onclick="closeProfileModal()">&times;</button>
+                </div>
+                <div class="profile-avatar-modal" id="profileAvatarModal">
+                    <span th:if="${user != null && user.email != null && user.email.length() > 0}" th:text="${user.email.substring(0,1).toUpperCase()}"></span>
+                    <span th:unless="${user != null && user.email != null && user.email.length() > 0}">U</span>
+                </div>
+                
+                <div class="profile-detail">
+                    <div class="profile-detail-label">Username</div>
+                    <div class="profile-detail-value" id="profileUsernameModal" th:text="${user != null ? user.username : 'N/A'}">N/A</div>
+                </div>
+                
+                <div class="profile-detail">
+                    <div class="profile-detail-label">Email</div>
+                    <div class="profile-detail-value" id="profileEmailModal" th:text="${user != null ? user.email : 'N/A'}">N/A</div>
+                </div>
+                
+                <div class="profile-detail">
+                    <div class="profile-detail-label">Role</div>
+                    <div class="profile-detail-value" id="profileRoleModal" th:text="${user != null ? user.role : 'N/A'}">N/A</div>
+                </div>
+                
+                <div class="profile-detail">
+                    <div class="profile-detail-label">Account Status</div>
+                    <div class="profile-detail-value">
+                        <span id="profileStatusModal" style="color: #00c251; font-weight: 600;">✅ Verified</span>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 25px; display: flex; gap: 10px;">
+                    <button class="btn btn-primary" onclick="closeProfileModal();openEditProfileModal()" style="flex: 1;">Edit Profile</button>
+                    <button class="btn btn-secondary" onclick="closeProfileModal()" style="flex: 1;">Close</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Edit Profile Modal -->
+        <div class="modal" id="editProfileModal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>✏️ Edit Profile</h2>
+                    <button class="close-btn" onclick="closeEditProfileModal()">&times;</button>
+                </div>
+                
+                <form id="editProfileForm" onsubmit="saveProfile(event)">
+                    <div class="form-group">
+                        <label for="editUsername">Username</label>
+                        <input type="text" id="editUsername" name="username" class="form-input" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="editEmail">Email</label>
+                        <input type="email" id="editEmail" name="email" class="form-input" required>
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="editRole">Role</label>
+                        <input type="text" id="editRole" name="role" class="form-input" readonly style="background: #f5f5f5; cursor: not-allowed;">
+                    </div>
+                    
+                    <hr style="margin: 20px 0; border: 1px solid #eee;">
+                    
+                    <h3 style="font-size: 16px; margin-bottom: 15px; color: #333;">Change Password (Optional)</h3>
+                    
+                    <div class="form-group">
+                        <label for="currentPassword">Current Password</label>
+                        <input type="password" id="currentPassword" name="currentPassword" class="form-input" placeholder="Leave blank to keep current password">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="newPassword">New Password</label>
+                        <input type="password" id="newPassword" name="newPassword" class="form-input" placeholder="Leave blank to keep current password">
+                    </div>
+                    
+                    <div id="editProfileMessage" style="display: none; padding: 10px; border-radius: 5px; margin-bottom: 15px;"></div>
+                    
+                    <div style="display: flex; gap: 10px;">
+                        <button type="submit" class="btn btn-primary" style="flex: 1;">Save Changes</button>
+                        <button type="button" class="btn btn-secondary" onclick="closeEditProfileModal()" style="flex: 1;">Cancel</button>
+                    </div>
+                </form>
+                
+                <hr style="margin: 20px 0; border: 1px solid #eee;">
+                
+                <div style="text-align: center;">
+                    <button type="button" onclick="confirmLogout()" class="btn btn-danger" style="display: inline-block; width: 100%;">
+                        🚪 Logout
+                    </button>
+                </div>
+            </div>
+        </div>
+            <a href="/dashboard">📊 Dashboard</a>
+            <a href="/products">📦 Products</a>
+            <a href="/suppliers" class="active">🏢 Suppliers</a>
+            <a href="/transactions">💳 Transactions</a>
+            <a href="/reports">📈 Reports</a>
+        </nav>
+
+        <header>
+            <div class="header-top">
+                <div style="flex: 1;"></div>
+                <div class="header-actions">
+                    <button class="btn btn-primary" onclick="openAddSupplierModal()">+ Add Supplier</button>
+                </div>
+            </div>
+
+            <div class="search-filter">
+                <input type="text" class="search-box" id="searchInput" placeholder="Search suppliers by name, email, or phone..." onkeyup="searchSuppliers()">
+                <select class="filter-select" id="cityFilter" onchange="filterSuppliers()">
+                    <option value="">All Cities</option>
+                </select>
+                <select class="filter-select" id="statusFilter" onchange="filterSuppliers()">
+                    <option value="">All Status</option>
+                    <option value="ACTIVE">Active</option>
+                    <option value="INACTIVE">Inactive</option>
+                </select>
+            </div>
+            <div id="messageDiv"></div>
+        </header>
+
+        <div class="stats-grid" id="statsGrid">
+            <div class="stat-card">
+                <div class="stat-number" id="totalSuppliersCount">0</div>
+                <div class="stat-label">Total Suppliers</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="activeSuppliersCount">0</div>
+                <div class="stat-label">Active Suppliers</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-number" id="inactiveSuppliersCount">0</div>
+                <div class="stat-label">Inactive Suppliers</div>
+            </div>
+        </div>
+
+        <div class="suppliers-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Supplier Name</th>
+                        <th>Email</th>
+                        <th>Phone</th>
+                        <th>City</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="suppliersTable">
+                    <!-- Suppliers will be loaded dynamically here -->
+                </tbody>
+            </table>
+
+            <div id="emptyState" class="empty-state" style="display: none;">
+                <div class="empty-state-icon">🏢</div>
+                <h3 style="color: #666; margin-bottom: 10px;">No suppliers found</h3>
+                <p>Add your first supplier to get started</p>
+            </div>
+        </div>
+
+        <!-- Add Supplier Modal -->
+        <div class="modal" id="addSupplierModal">
+            <div class="modal-content" style="width: 95%; max-width: 600px;">
+                <div class="modal-header">
+                    <h2>Add New Supplier</h2>
+                    <button class="close-btn" onclick="closeAddSupplierModal()">&times;</button>
+                </div>
+                <form id="addSupplierForm" onsubmit="saveSupplier(event, null)" style="padding: 20px;">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+                        <div>
+                            <label for="supplierName">Supplier Name</label>
+                            <input type="text" id="supplierName" name="name" class="form-input" required>
+                        </div>
+                        <div>
+                            <label for="supplierEmail">Email</label>
+                            <input type="email" id="supplierEmail" name="email" class="form-input" required>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+                        <div>
+                            <label for="supplierPhone">Phone</label>
+                            <input type="tel" id="supplierPhone" name="phone" class="form-input" required>
+                        </div>
+                        <div>
+                            <label for="supplierCity">City</label>
+                            <input type="text" id="supplierCity" name="city" class="form-input" required>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+                        <div>
+                            <label for="supplierCountry">Country</label>
+                            <input type="text" id="supplierCountry" name="country" class="form-input" required>
+                        </div>
+                        <div>
+                            <label for="supplierStatus">Status</label>
+                            <select id="supplierStatus" name="status" class="form-input" required>
+                                <option value="ACTIVE">Active</option>
+                                <option value="INACTIVE">Inactive</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom: 15px;">
+                        <label for="supplierAddress">Address</label>
+                        <textarea id="supplierAddress" name="address" class="form-input" rows="3" placeholder="Enter supplier address..."></textarea>
+                    </div>
+
+                    <div id="formMessage" style="display: none; padding: 10px; border-radius: 5px; margin-bottom: 15px;"></div>
+
+                    <div style="display: flex; gap: 10px;">
+                        <button type="submit" class="btn btn-primary" style="flex: 1;">Save Supplier</button>
+                        <button type="button" class="btn btn-secondary" onclick="closeAddSupplierModal()" style="flex: 1;">Cancel</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Edit Supplier Modal -->
+        <div class="modal" id="editSupplierModal">
+            <div class="modal-content" style="width: 95%; max-width: 600px;">
+                <div class="modal-header">
+                    <h2>Edit Supplier</h2>
+                    <button class="close-btn" onclick="closeEditSupplierModal()">&times;</button>
+                </div>
+                <form id="editSupplierForm" onsubmit="saveSupplier(event, getCurrentEditSupplierId())" style="padding: 20px;">
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+                        <div>
+                            <label for="editSupplierName">Supplier Name</label>
+                            <input type="text" id="editSupplierName" name="name" class="form-input" required>
+                        </div>
+                        <div>
+                            <label for="editSupplierEmail">Email</label>
+                            <input type="email" id="editSupplierEmail" name="email" class="form-input" required>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+                        <div>
+                            <label for="editSupplierPhone">Phone</label>
+                            <input type="tel" id="editSupplierPhone" name="phone" class="form-input" required>
+                        </div>
+                        <div>
+                            <label for="editSupplierCity">City</label>
+                            <input type="text" id="editSupplierCity" name="city" class="form-input" required>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 15px;">
+                        <div>
+                            <label for="editSupplierCountry">Country</label>
+                            <input type="text" id="editSupplierCountry" name="country" class="form-input" required>
+                        </div>
+                        <div>
+                            <label for="editSupplierStatus">Status</label>
+                            <select id="editSupplierStatus" name="status" class="form-input" required>
+                                <option value="ACTIVE">Active</option>
+                                <option value="INACTIVE">Inactive</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom: 15px;">
+                        <label for="editSupplierAddress">Address</label>
+                        <textarea id="editSupplierAddress" name="address" class="form-input" rows="3" placeholder="Enter supplier address..."></textarea>
+                    </div>
+
+                    <div id="editFormMessage" style="display: none; padding: 10px; border-radius: 5px; margin-bottom: 15px;"></div>
+
+                    <div style="display: flex; gap: 10px;">
+                        <button type="submit" class="btn btn-primary" style="flex: 1;">Update Supplier</button>
+                        <button type="button" class="btn btn-secondary" onclick="closeEditSupplierModal()" style="flex: 1;">Cancel</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- View Supplier Modal -->
+        <div class="modal" id="viewSupplierModal">
+            <div class="modal-content" style="width: 95%; max-width: 500px;">
+                <div class="modal-header">
+                    <h2>Supplier Details</h2>
+                    <button class="close-btn" onclick="closeViewSupplierModal()">&times;</button>
+                </div>
+                <div style="padding: 20px;">
+                    <div style="margin-bottom: 15px;">
+                        <label style="color: #666; font-size: 12px; text-transform: uppercase;">Name</label>
+                        <p id="viewSupplierName" style="font-size: 18px; font-weight: 600; color: #333;"></p>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 15px;">
+                        <div>
+                            <label style="color: #666; font-size: 12px; text-transform: uppercase;">Email</label>
+                            <p id="viewSupplierEmail" style="font-size: 14px; color: #667eea;"></p>
+                        </div>
+                        <div>
+                            <label style="color: #666; font-size: 12px; text-transform: uppercase;">Phone</label>
+                            <p id="viewSupplierPhone" style="font-size: 14px; color: #333;"></p>
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 15px;">
+                        <div>
+                            <label style="color: #666; font-size: 12px; text-transform: uppercase;">City</label>
+                            <p id="viewSupplierCity" style="font-size: 14px; color: #333;"></p>
+                        </div>
+                        <div>
+                            <label style="color: #666; font-size: 12px; text-transform: uppercase;">Country</label>
+                            <p id="viewSupplierCountry" style="font-size: 14px; color: #333;"></p>
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom: 15px;">
+                        <label style="color: #666; font-size: 12px; text-transform: uppercase;">Status</label>
+                        <p id="viewSupplierStatus" style="font-size: 14px;"></p>
+                    </div>
+
+                    <div style="margin-bottom: 15px;">
+                        <label style="color: #666; font-size: 12px; text-transform: uppercase;">Address</label>
+                        <p id="viewSupplierAddress" style="font-size: 14px; color: #555; line-height: 1.6;"></p>
+                    </div>
+
+                    <div style="display: flex; gap: 10px;">
+                        <button type="button" class="btn btn-primary" onclick="openEditSupplierFromView()" style="flex: 1;">Edit</button>
+                        <button type="button" class="btn btn-secondary" onclick="closeViewSupplierModal()" style="flex: 1;">Close</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <p>&copy; 2026 Inventra. All rights reserved.</p>
+        </footer>
+    </div>
+
+    <script>
+        let allSuppliers = [];
+        let currentEditSupplierId = null;
+        let currentViewSupplierId = null;
+        let uniqueCities = [];
+
+        // Initialize - Load suppliers on page load
+        document.addEventListener('DOMContentLoaded', function() {
+            loadSuppliers();
+            loadStats();
+        });
+
+        // Load all suppliers from API
+        function loadSuppliers() {
+            fetch('/api/suppliers?page=0&size=100', {
+                credentials: 'same-origin'
+            })
+            .then(response => response.json())
+            .then(data => {
+                allSuppliers = data.suppliers || [];
+
+                // Extract unique cities
+                uniqueCities = [...new Set(allSuppliers.map(s => s.city).filter(Boolean))];
+                updateCityFilter();
+
+                // If no suppliers exist, initialize sample suppliers
+                if (allSuppliers.length === 0) {
+                    initializeSampleSuppliers();
+                } else {
+                    renderSuppliers(allSuppliers);
+                }
+            })
+            .catch(err => {
+                console.error('Error loading suppliers:', err);
+                showMessage('Error loading suppliers', 'error');
+                document.getElementById('emptyState').style.display = 'block';
+            });
+        }
+
+        // Load statistics
+        function loadStats() {
+            fetch('/api/suppliers/stats', {
+                credentials: 'same-origin'
+            })
+            .then(response => response.json())
+            .then(data => {
+                document.getElementById('totalSuppliersCount').textContent = data.totalSuppliers || 0;
+                document.getElementById('activeSuppliersCount').textContent = data.activeSuppliers || 0;
+                document.getElementById('inactiveSuppliersCount').textContent = (data.totalSuppliers || 0) - (data.activeSuppliers || 0);
+            })
+            .catch(err => console.error('Error loading stats:', err));
+        }
+
+        // Initialize sample suppliers
+        function initializeSampleSuppliers() {
+            fetch('/api/suppliers/init-sample', {
+                method: 'POST',
+                credentials: 'same-origin'
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    showMessage('Sample suppliers loaded successfully', 'success');
+                    loadSuppliers(); // Reload suppliers
+                } else {
+                    showMessage(data.message || 'Suppliers already exist', 'success');
+                    loadSuppliers(); // Reload suppliers anyway
+                }
+            })
+            .catch(err => {
+                console.error('Error initializing sample suppliers:', err);
+                loadSuppliers();
+            });
+        }
+
+        // Render suppliers table
+        function renderSuppliers(suppliers) {
+            const tbody = document.getElementById('suppliersTable');
+            const emptyState = document.getElementById('emptyState');
+
+            if (suppliers.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.style.display = 'block';
+                return;
+            }
+
+            emptyState.style.display = 'none';
+            tbody.innerHTML = suppliers.map((supplier) => `
+                <tr>
+                    <td>
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                            <div class="supplier-icon">${supplier.name.charAt(0).toUpperCase()}</div>
+                            <div class="supplier-name">${escapeHtml(supplier.name)}</div>
+                        </div>
+                    </td>
+                    <td>${escapeHtml(supplier.email)}</td>
+                    <td>${escapeHtml(supplier.phone)}</td>
+                    <td>${supplier.city || '-'}</td>
+                    <td>
+                        <span class="status-badge ${supplier.status === 'ACTIVE' ? 'status-active' : 'status-inactive'}">
+                            ${supplier.status === 'ACTIVE' ? '✅ Active' : '❌ Inactive'}
+                        </span>
+                    </td>
+                    <td>
+                        <div class="actions">
+                            <button class="action-btn action-btn-view" onclick="openViewSupplierModal(${supplier.id})">View</button>
+                            <button class="action-btn action-btn-edit" onclick="openEditSupplierModal(${supplier.id})">Edit</button>
+                            <button class="action-btn action-btn-delete" onclick="deleteSupplier(${supplier.id})">Delete</button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // Update city filter options
+        function updateCityFilter() {
+            const citySelect = document.getElementById('cityFilter');
+            const currentValue = citySelect.value;
+
+            // Add new options
+            uniqueCities.forEach(city => {
+                if (![...citySelect.options].map(o => o.value).includes(city)) {
+                    const option = document.createElement('option');
+                    option.value = city;
+                    option.textContent = city;
+                    citySelect.appendChild(option);
+                }
+            });
+
+            citySelect.value = currentValue;
+        }
+
+        // Search suppliers
+        function searchSuppliers() {
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+            const city = document.getElementById('cityFilter').value;
+            const status = document.getElementById('statusFilter').value;
+
+            const filtered = allSuppliers.filter(supplier => {
+                const matchesSearch = supplier.name.toLowerCase().includes(searchTerm) ||
+                                     supplier.email.toLowerCase().includes(searchTerm) ||
+                                     supplier.phone.toLowerCase().includes(searchTerm);
+                const matchesCity = !city || supplier.city === city;
+                const matchesStatus = !status || supplier.status === status;
+                return matchesSearch && matchesCity && matchesStatus;
+            });
+
+            renderSuppliers(filtered);
+        }
+
+        // Filter suppliers
+        function filterSuppliers() {
+            searchSuppliers();
+        }
+
+        // Open Add Supplier Modal
+        function openAddSupplierModal() {
+            document.getElementById('addSupplierForm').reset();
+            document.getElementById('formMessage').style.display = 'none';
+            document.getElementById('addSupplierModal').classList.add('active');
+        }
+
+        // Close Add Supplier Modal
+        function closeAddSupplierModal() {
+            document.getElementById('addSupplierModal').classList.remove('active');
+        }
+
+        // Open Edit Supplier Modal
+        function openEditSupplierModal(supplierId) {
+            currentEditSupplierId = supplierId;
+            const supplier = allSuppliers.find(s => s.id === supplierId);
+
+            if (!supplier) {
+                fetch(`/api/suppliers/${supplierId}`, { credentials: 'same-origin' })
+                    .then(response => response.json())
+                    .then(supplier => {
+                        fillEditForm(supplier);
+                        document.getElementById('editSupplierModal').classList.add('active');
+                    })
+                    .catch(err => {
+                        alert('Error loading supplier');
+                        console.error(err);
+                    });
+            } else {
+                fillEditForm(supplier);
+                document.getElementById('editSupplierModal').classList.add('active');
+            }
+        }
+
+        function fillEditForm(supplier) {
+            document.getElementById('editSupplierName').value = supplier.name;
+            document.getElementById('editSupplierEmail').value = supplier.email;
+            document.getElementById('editSupplierPhone').value = supplier.phone;
+            document.getElementById('editSupplierCity').value = supplier.city || '';
+            document.getElementById('editSupplierCountry').value = supplier.country || '';
+            document.getElementById('editSupplierStatus').value = supplier.status || 'ACTIVE';
+            document.getElementById('editSupplierAddress').value = supplier.address || '';
+            document.getElementById('editFormMessage').style.display = 'none';
+        }
+
+        // Close Edit Supplier Modal
+        function closeEditSupplierModal() {
+            document.getElementById('editSupplierModal').classList.remove('active');
+            currentEditSupplierId = null;
+        }
+
+        // Get current edit supplier ID
+        function getCurrentEditSupplierId() {
+            return currentEditSupplierId;
+        }
+
+        // Save Supplier (Add or Edit)
+        function saveSupplier(event, supplierId) {
+            event.preventDefault();
+
+            const isEdit = supplierId !== null && supplierId !== undefined;
+            const form = isEdit ? document.getElementById('editSupplierForm') : document.getElementById('addSupplierForm');
+            const messageDiv = isEdit ? document.getElementById('editFormMessage') : document.getElementById('formMessage');
+
+            const formData = {
+                name: form.elements['name'].value,
+                email: form.elements['email'].value,
+                phone: form.elements['phone'].value,
+                city: form.elements['city'].value,
+                country: form.elements['country'].value,
+                status: form.elements['status'].value,
+                address: form.elements['address'].value
+            };
+
+            const url = isEdit ? `/api/suppliers/${supplierId}` : '/api/suppliers';
+            const method = isEdit ? 'PUT' : 'POST';
+
+            fetch(url, {
+                method: method,
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify(formData)
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.message) {
+                    messageDiv.style.display = 'block';
+                    messageDiv.style.backgroundColor = '#d4edda';
+                    messageDiv.style.color = '#155724';
+                    messageDiv.style.border = '1px solid #c3e6cb';
+                    messageDiv.textContent = data.message;
+
+                    setTimeout(() => {
+                        if (isEdit) {
+                            closeEditSupplierModal();
+                        } else {
+                            closeAddSupplierModal();
+                        }
+                        loadSuppliers();
+                        loadStats();
+                        showMessage(data.message, 'success');
+                    }, 1500);
+                } else if (data.error) {
+                    messageDiv.style.display = 'block';
+                    messageDiv.style.backgroundColor = '#f8d7da';
+                    messageDiv.style.color = '#721c24';
+                    messageDiv.style.border = '1px solid #f5c6cb';
+                    messageDiv.textContent = data.error;
+                }
+            })
+            .catch(err => {
+                console.error('Error:', err);
+                messageDiv.style.display = 'block';
+                messageDiv.style.backgroundColor = '#f8d7da';
+                messageDiv.style.color = '#721c24';
+                messageDiv.style.border = '1px solid #f5c6cb';
+                messageDiv.textContent = 'Error saving supplier';
+            });
+
+            return false;
+        }
+
+        // Open View Supplier Modal
+        function openViewSupplierModal(supplierId) {
+            currentViewSupplierId = supplierId;
+            const supplier = allSuppliers.find(s => s.id === supplierId);
+
+            if (!supplier) {
+                fetch(`/api/suppliers/${supplierId}`, { credentials: 'same-origin' })
+                    .then(response => response.json())
+                    .then(supplier => {
+                        fillViewModal(supplier);
+                        document.getElementById('viewSupplierModal').classList.add('active');
+                    })
+                    .catch(err => {
+                        alert('Error loading supplier');
+                        console.error(err);
+                    });
+            } else {
+                fillViewModal(supplier);
+                document.getElementById('viewSupplierModal').classList.add('active');
+            }
+        }
+
+        function fillViewModal(supplier) {
+            document.getElementById('viewSupplierName').textContent = supplier.name;
+            document.getElementById('viewSupplierEmail').textContent = supplier.email;
+            document.getElementById('viewSupplierPhone').textContent = supplier.phone;
+            document.getElementById('viewSupplierCity').textContent = supplier.city || 'N/A';
+            document.getElementById('viewSupplierCountry').textContent = supplier.country || 'N/A';
+            document.getElementById('viewSupplierStatus').innerHTML = supplier.status === 'ACTIVE'
+                ? '<span class="status-badge status-active">✅ Active</span>'
+                : '<span class="status-badge status-inactive">❌ Inactive</span>';
+            document.getElementById('viewSupplierAddress').textContent = supplier.address || 'No address available';
+        }
+
+        // Close View Supplier Modal
+        function closeViewSupplierModal() {
+            document.getElementById('viewSupplierModal').classList.remove('active');
+            currentViewSupplierId = null;
+        }
+
+        // Open Edit from View Modal
+        function openEditSupplierFromView() {
+            closeViewSupplierModal();
+            openEditSupplierModal(currentViewSupplierId);
+        }
+
+        // Delete Supplier
+        function deleteSupplier(supplierId) {
+            if (confirm('Are you sure you want to delete this supplier?')) {
+                fetch(`/api/suppliers/${supplierId}`, {
+                    method: 'DELETE',
+                    credentials: 'same-origin'
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.message) {
+                        showMessage(data.message, 'success');
+                        alert(data.message);
+                        loadSuppliers();
+                        loadStats();
+                    } else if (data.error) {
+                        showMessage(data.error, 'error');
+                    }
+                })
+                .catch(err => {
+                    console.error('Error:', err);
+                    showMessage('Error deleting supplier', 'error');
+                });
+            }
+        }
+
+        // Show message
+        function showMessage(message, type) {
+            const messageDiv = document.getElementById('messageDiv');
+            messageDiv.textContent = message;
+            messageDiv.style.display = 'block';
+
+            if (type === 'success') {
+                messageDiv.style.backgroundColor = '#d4edda';
+                messageDiv.style.color = '#155724';
+                messageDiv.style.border = '1px solid #c3e6cb';
+            } else {
+                messageDiv.style.backgroundColor = '#f8d7da';
+                messageDiv.style.color = '#721c24';
+                messageDiv.style.border = '1px solid #f5c6cb';
+            }
+
+            setTimeout(() => {
+                messageDiv.style.display = 'none';
+            }, 5000);
+        }
+
+        // Close modals when clicking outside
+        window.onclick = function(event) {
+            const addModal = document.getElementById('addSupplierModal');
+            const editModal = document.getElementById('editSupplierModal');
+            const viewModal = document.getElementById('viewSupplierModal');
+
+            if (event.target === addModal) {
+                closeAddSupplierModal();
+            }
+            if (event.target === editModal) {
+                closeEditSupplierModal();
+            }
+            if (event.target === viewModal) {
+                closeViewSupplierModal();
+            }
+        }
+
+        // Helper function to escape HTML
+        function escapeHtml(text) {
+            const map = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            };
+            return text.replace(/[&<>"']/g, m => map[m]);
+        }
+
+        // Profile Menu Functions
+        function toggleProfileMenu() {
+            const menu = document.getElementById('profileMenu');
+            menu.classList.toggle('active');
+        }
+
+        document.addEventListener('click', function(event) {
+            const profileMenu = document.getElementById('profileMenu');
+            const userInfo = event.target.closest('.user-info');
+            if (!userInfo && profileMenu && profileMenu.classList.contains('active')) {
+                profileMenu.classList.remove('active');
+            }
+        });
+
+        function openProfileModal() {
+            document.getElementById('profileMenu').classList.remove('active');
+            document.getElementById('profileModal').classList.add('active');
+        }
+
+        function closeProfileModal() {
+            document.getElementById('profileModal').classList.remove('active');
+        }
+
+        function openEditProfileModal() {
+            const messageDiv = document.getElementById('editProfileMessage');
+            messageDiv.style.display = 'none';
+            
+            fetch('/api/profile')
+                .then(response => response.json())
+                .then(data => {
+                    document.getElementById('editUsername').value = data.username;
+                    document.getElementById('editEmail').value = data.email;
+                    document.getElementById('editRole').value = data.role;
+                    document.getElementById('editProfileMessage').style.display = 'none';
+                    document.getElementById('editProfileModal').classList.add('active');
+                })
+                .catch(err => {
+                    alert('Failed to load profile data');
+                });
+        }
+
+        function closeEditProfileModal() {
+            document.getElementById('editProfileModal').classList.remove('active');
+        }
+
+        function confirmLogout() {
+            if (confirm('Are you sure you want to logout?')) {
+                window.location.href = '/logout';
+            }
+        }
+
+        function saveProfile(event) {
+            event.preventDefault();
+            
+            const messageDiv = document.getElementById('editProfileMessage');
+            messageDiv.style.display = 'none';
+            
+            const formData = {
+                username: document.getElementById('editUsername').value,
+                email: document.getElementById('editEmail').value,
+                currentPassword: document.getElementById('currentPassword').value,
+                newPassword: document.getElementById('newPassword').value
+            };
+
+            fetch('/api/profile', {
+                method: 'PUT',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                credentials: 'same-origin',
+                body: JSON.stringify(formData)
+            })
+            .then(response => response.json())
+            .then(data => {
+                messageDiv.style.display = 'block';
+                messageDiv.style.backgroundColor = '#d4edda';
+                messageDiv.style.color = '#155724';
+                messageDiv.textContent = data.message || 'Profile updated successfully!';
+                
+                setTimeout(() => {
+                    closeEditProfileModal();
+                    location.reload();
+                }, 2000);
+            })
+            .catch(err => {
+                messageDiv.style.display = 'block';
+                messageDiv.style.backgroundColor = '#f8d7da';
+                messageDiv.style.color = '#721c24';
+                messageDiv.textContent = 'Failed to update profile: ' + err.message;
+            });
+        }
+    </script>
+</body>
+</html>
+
